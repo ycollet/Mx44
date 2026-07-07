@@ -424,7 +424,7 @@ void line(GtkWidget *table,int x,int y,int width,int height) {
 
 }
 
-static char * label_font = "Sans 9";
+
 static
 GtkWidget *label(GtkWidget *table,int x,int y,int width,char*text) {
     //text= "";
@@ -684,7 +684,7 @@ void mk_envelope(GtkWidget *table,int x,int y,int op,char*name) {
                         "  release level 1","  release level 2"
                        };
 
-    for(i = 0; i<4; ++i,--h,++w) {
+    for(i = 0; i<4; ++i,--h) {
         //printf("index: %d\n",index);
         ed.env_time[op][index] = scale(table,x+i+1,y+h,size-1,1,
                                        0,100,op,ENV1,index,time_help[index]);
