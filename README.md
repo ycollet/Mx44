@@ -17,7 +17,7 @@ Building
 Mx44 uses [CMake](https://cmake.org/) (version 3.15 or later) as its build system.
 
 **Dependencies** (install via your package manager before building):
-- GTK+ 2.0
+- GTK 4
 - ALSA
 - JACK
 

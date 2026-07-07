@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.15)
 project(mx44 C)
 
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(GTK2 REQUIRED gtk+-2.0)
+pkg_check_modules(GTK4 REQUIRED gtk4)
 pkg_check_modules(ALSA REQUIRED alsa)
 pkg_check_modules(JACK REQUIRED jack)
 
@@ -24,13 +24,13 @@ target_compile_options(mx44 PRIVATE -O2 -Wall)
 target_compile_definitions(mx44 PRIVATE DATADIR="${DATADIR}" _REENTRANT)
 
 target_include_directories(mx44 PRIVATE
-    ${GTK2_INCLUDE_DIRS}
+    ${GTK4_INCLUDE_DIRS}
     ${ALSA_INCLUDE_DIRS}
     ${JACK_INCLUDE_DIRS}
 )
 
 target_link_libraries(mx44
-    ${GTK2_LIBRARIES}
+    ${GTK4_LIBRARIES}
     ${ALSA_LIBRARIES}
     ${JACK_LIBRARIES}
     m
@@ -39,6 +39,5 @@ target_link_libraries(mx44
 install(TARGETS mx44 DESTINATION bin)
 install(FILES
     data/mx44patch
-    data/gtk-2.0/gtkrc
     DESTINATION share/Mx44
 )
