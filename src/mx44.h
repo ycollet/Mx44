@@ -288,7 +288,7 @@ typedef struct { // Mx44state
 
   int current; // number of prerendered samples already delivered
 
-  int isGraphic;
+  volatile int isGraphic;  /* written by UI thread, read by JACK callback */
   int maxpoly;
   int samplerate;
 

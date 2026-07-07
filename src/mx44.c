@@ -184,9 +184,6 @@ static int mx44_jack_process (jack_nframes_t nframes, void *arg)
     }
 
 
-  if(!called)
-    printf("\n  Jack nframes: %d\n\n",(int)nframes);
-  called = 1;
   return 0;
 }
 
@@ -228,10 +225,10 @@ mx44_jack_init(Mx44state *mx44)
     }
 
 
-  mx44->npfd = snd_seq_poll_descriptors_count(mx44->seq_handle, POLLIN);////
-  mx44->pfd = malloc(mx44->npfd * sizeof(struct pollfd));////
-
-  snd_seq_poll_descriptors(mx44->seq_handle, mx44->pfd, mx44->npfd, POLLIN);////
+  mx44->npfd = snd_seq_poll_descriptors_count(mx44->seq_handle, POLLIN);
+  mx44->pfd  = malloc(mx44->npfd * sizeof(struct pollfd));
+  if (!mx44->pfd) { fprintf(stderr, "mx44: out of memory for poll fds\n"); return 0; }
+  snd_seq_poll_descriptors(mx44->seq_handle, mx44->pfd, mx44->npfd, POLLIN);
 
 
   //
@@ -299,8 +296,8 @@ mx44_jack_init(Mx44state *mx44)
       fprintf (stderr, "cannot activate client \n");
       return 0;
     }
-  else
-    fprintf (stderr, "client activated \n");
+  fprintf (stderr, "client activated \n");
+  printf ("\n  Jack buffer size: %" PRIu32 "\n\n", jack_get_buffer_size(client));
 
   if (!options->autoconnect)
     return samplerate;
@@ -365,6 +362,10 @@ static /*const*/ mmx_t shrt_min  = (mmx_t)0x8000800080008000LL;
  * approx 60 degrees to cancel out most of the odd
  * overtones. (I use an offset of 0x14d4 in Mx44)
  */
+/* mx44_psin requires 16-bit short and 32-bit int */
+_Static_assert(sizeof(short) == 2, "mx44_psin: short must be 16-bit");
+_Static_assert(sizeof(int)   == 4, "mx44_psin: int must be 32-bit");
+
 inline static
 short mx44_psin(short n)
 {
@@ -385,6 +386,7 @@ Mx44state * mx44_new(int maxpoly)
 {
   if (maxpoly < 1 || maxpoly > 256) maxpoly = 64;  /* Finding 8 */
   Mx44state* mx44 = malloc(sizeof(Mx44state));
+  if (!mx44) { fprintf(stderr, "mx44_new: out of memory\n"); return NULL; }
   memset(mx44, 0, sizeof(Mx44state));
 
   mx44->param_rb = jack_ringbuffer_create(MX44_PARAM_RB_SIZE);  /* Finding 4 */
@@ -392,6 +394,7 @@ Mx44state * mx44_new(int maxpoly)
     jack_ringbuffer_mlock(mx44->param_rb);
 
   mx44->voices = malloc(sizeof(Mx44voice) * maxpoly + sizeof(mmx_t));
+  if (!mx44->voices) { fprintf(stderr, "mx44_new: out of memory for voices\n"); free(mx44); return NULL; }
   memset(mx44->voices, 0, sizeof(Mx44voice) * maxpoly + sizeof(mmx_t));
 
   mx44->maxpoly = maxpoly;
@@ -493,52 +496,6 @@ Mx44voice *pop(Mx44state * mx44,int q)
   return voice;
 }
 
-/*
-void mx44_reset(Mx44state * mx44,double tuningfork,int samplerate)
-{
-  int i;
-  if(mx44->samplerate)
-    samplerate = mx44->samplerate;
-  tuningfork /= 128.0;
-
-  tuningfork  *=  1.05946309436  *  1.05946309436  *  1.05946309436;
-
-  for(i = 0; i < 128; tuningfork *= 1.05946309436, ++i)
-    mx44->keyTable[i] = (tuningfork)*((double)0x10000000/(double)samplerate);
-
-  mx44->que[0] = NULL;
-  mx44->que[1] = NULL;
-  mx44->que[2] = NULL;
-  mx44->que[3] = NULL;
-  mx44->que[4] = NULL;
-  for(i = 0; i < mx44->maxpoly; ++i )
-    append(mx44,3,&(mx44->voices[i]));
-
-
-  for(i = 0 ; i < MIDICHANNELS;++i)
-    {
-      mx44->pitchbend[i]  = 512;
-      mx44->modulation[i] = mx44->mod_now[i] = 8;
-    }
-}
-*/
- /*
-static double c_aaron[] =
-  {
-    0,
-    76.049,
-    193.157,
-    310.265,//
-    386.314,
-    503.422,
-    579.471,
-    696.579,
-    772.628,
-    889.736,
-    1006.843,//
-    1082.892
-  };
-*/
 // French/Italian cembalo? Modified meantone.
 static double c_ordinaire[] =
   {
@@ -555,45 +512,8 @@ static double c_ordinaire[] =
     997,//
     1083
   };
-/*
-// Werckmeister II (4), meantone (1691)
-double c_werckmeister_II[] =
-  {
-    0,
-    82.405,
-    196.090,
-    294.135,
-    392.180,
-    498.045,
-    588.270,
-    694.135,
-    784.360,
-    890.225,
-    1003.910,
-    1086.315
-  };
-
-
-
-// Werckmeister III (5), even tempered (1691)
-double c_werckmeister_III[] =
-  {
-    0,
-    96.09,
-    203.09,
-    300,
-    396.09,
-    503.910,
-    600.0,
-    701.955,
-    792.18,
-    900.0,
-    1001.955,
-    1098.045
-  };
-*/
 // Werckmeister IV (6), well tempered (1691)
-double c_werckmeister_IV[] =
+static double c_werckmeister_IV[] =
   {
     0,
     90.225,
@@ -612,78 +532,6 @@ double c_werckmeister_IV[] =
     1096.371
   };
 
-/*
-// Herbert Kelletat's "Bach Temperament" (1966)
-static double c_kelletat[] =
-  {
-    0.0,
-    90.225,
-    195.435,
-    294.135,
-    386.313,
-    498.045,
-    588.270,
-    700.002,
-    792.180,
-    890.876,
-    996.090,
-    1086.315
-  };
-
-
-// Herbert Anton Kellner's "Bach Temperament" (1977)
-static double c_kellner[] =
-  {
-    0,
-    90.225,
-    194.526,
-    294.135,
-    389.052,
-    498.045,
-    588.270,
-    697.263,
-    792.180,
-    891.789,
-    996.090,
-    1091.007
-  };
-
-// Temperament of the Gabler-Organ in Weingarten
-// after the restoration of 1983
-static double c_weingarten83[] =
-  {
-    0,
-    95.1125,
-    196.09,
-    301.46625,
-    394.135,
-    499.0225,
-    591.2025,
-    698.45,
-    798.045,
-    895.1125,
-    1001.46625,
-    1091.2025
-  };
-
-// Temperament of the Silberman-Organ in Freiberger Dom
-// after the restoration of 1985
-static double c_freiberg85[] =
-  {
-    0,
-    90.225,
-    196.090,
-    298.045,
-    394.135,
-    500.000,
-    590.225,
-    698.045,
-    790.225,
-    896.090,
-    1000,
-    1092
-  };
-*/
 /***********************************************
  * The Intervals of the Ten Thats of Indian
  * Classical Indian Music relative to C-Major

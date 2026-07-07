@@ -58,6 +58,12 @@ int main(int argc, char **argv)
 
   mx44 = mx44_new(options->voices); /* starts jack & alsa threads */
 
+  if(!mx44)
+  {
+    cleanup_opts(options);
+    exit(1);
+  }
+
   if(!(mx44->samplerate))
   {
     cleanup_opts(options);

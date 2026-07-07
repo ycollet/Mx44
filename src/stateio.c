@@ -142,19 +142,20 @@ void load_state(Mx44state * mx44,
 
     if (fd > -1)
     {
-      count = read(fd, mx44->patch,
-		   sizeof(mx44->patch)
-		   + sizeof(mx44->tmpPatch)
-		   + sizeof(mx44->patchNo)
-		   + sizeof(mx44->monomode)
-		   + sizeof(mx44->shruti));
-      count += read(fd, &mx44->temperament, sizeof(mx44->temperament));
+      ssize_t r1 = read(fd, mx44->patch,
+                        sizeof(mx44->patch)
+                        + sizeof(mx44->tmpPatch)
+                        + sizeof(mx44->patchNo)
+                        + sizeof(mx44->monomode)
+                        + sizeof(mx44->shruti));
+      ssize_t r2 = read(fd, &mx44->temperament, sizeof(mx44->temperament));
+      count = (int)(r1 + r2);
 
-      if (count > 0)
-	printf("patch data loaded from: %s\n", pname);
+      if (r1 > 0 && r2 > 0)
+        printf("patch data loaded from: %s\n", pname);
       else
-	fprintf(stderr, "Data error reading: %s: %s\n",
-		strerror(errno), pname);
+        fprintf(stderr, "Data error reading: %s: %s\n",
+                strerror(errno), pname);
 
       /* Finding 5: validate index-bearing fields from untrusted patch file */
       if (mx44->temperament > 7) mx44->temperament = 0;
@@ -198,31 +199,24 @@ void save_state(Mx44state * mx44)
   if (!userpatch_name || patch_fd < 0)
     return;
   
-  int count;
   lseek(patch_fd, 0, SEEK_SET);
-  count =  write(patch_fd,mx44->patch,       sizeof(mx44->patch));
-  count += write(patch_fd,mx44->tmpPatch,    sizeof(mx44->tmpPatch));
-  count += write(patch_fd,mx44->patchNo,     sizeof(mx44->patchNo));
-  count += write(patch_fd,mx44->monomode,    sizeof(mx44->monomode));
-  count += write(patch_fd,mx44->shruti,      sizeof(mx44->shruti));
-  count += write(patch_fd,&mx44->temperament,sizeof(mx44->temperament));
-/*
-  int total = sizeof(mx44->patch)
-	    + sizeof(mx44->tmpPatch)
-	    + sizeof(mx44->patchNo)
-	    + sizeof(mx44->monomode)
-	    + sizeof(mx44->shruti)
-	    + sizeof(mx44->temperament);
+  ssize_t w1 = write(patch_fd, mx44->patch,        sizeof(mx44->patch));
+  ssize_t w2 = write(patch_fd, mx44->tmpPatch,     sizeof(mx44->tmpPatch));
+  ssize_t w3 = write(patch_fd, mx44->patchNo,      sizeof(mx44->patchNo));
+  ssize_t w4 = write(patch_fd, mx44->monomode,     sizeof(mx44->monomode));
+  ssize_t w5 = write(patch_fd, mx44->shruti,       sizeof(mx44->shruti));
+  ssize_t w6 = write(patch_fd, &mx44->temperament, sizeof(mx44->temperament));
+  int count = (int)(w1 + w2 + w3 + w4 + w5 + w6);
+  if (w1 < 0 || w2 < 0 || w3 < 0 || w4 < 0 || w5 < 0 || w6 < 0)
+    fprintf(stderr, "error during patch write: %s\n", strerror(errno));
 
-  printf("writing: total:%d count:%d\n",total,count);
-*/
-  if(count == 
-       sizeof(mx44->patch)
-     + sizeof(mx44->tmpPatch)
-     + sizeof(mx44->patchNo)
-     + sizeof(mx44->monomode)
-     + sizeof(mx44->shruti)
-     + sizeof(mx44->temperament))
+  if(count ==
+       (int)(sizeof(mx44->patch)
+           + sizeof(mx44->tmpPatch)
+           + sizeof(mx44->patchNo)
+           + sizeof(mx44->monomode)
+           + sizeof(mx44->shruti)
+           + sizeof(mx44->temperament)))
     {
       printf("patch data saved to %s\n", userpatch_name);
     }
