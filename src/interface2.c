@@ -281,11 +281,9 @@ void set_widgets(Mx44patch *tmp_patch,int channel,int patchNumber) {
         gtk_drop_down_set_selected(GTK_DROP_DOWN(patch_entry), (guint)patch);
 
         if(group)
-            g_signal_emit_by_name(patch_group_2,"clicked");
-        //gtk_check_button_set_active (GTK_CHECK_BUTTON (patch_group_2), TRUE);
+            gtk_check_button_set_active(GTK_CHECK_BUTTON(patch_group_2), TRUE);
         else
-            g_signal_emit_by_name(patch_group_1,"clicked");
-        //gtk_check_button_set_active (GTK_CHECK_BUTTON (patch_group_1), TRUE);
+            gtk_check_button_set_active(GTK_CHECK_BUTTON(patch_group_1), TRUE);
 
 
 
@@ -758,7 +756,7 @@ void mk_patchbay(GtkWidget *table,int x,int y,int op,char*name) {
             g_object_set_data_full (G_OBJECT (ed.window), name, line,
                                     (GDestroyNotify) g_object_unref);
 
-            gtk_grid_attach (GTK_GRID (table), line, x+x2+1, y+i-(i==0), 2, 2+i - (y+i-(i==0)));
+            gtk_grid_attach (GTK_GRID (table), line, x+x2+1, y+i-(i==0), 2, 2+(i==0));
             ed.pm[op][i>>1] = scale(table,x+x2,y+i,4,1,
                                     -100,100,op,MOD1,i>>1,pm_help[i>>1]);
             gtk_widget_set_visible(line, TRUE);
@@ -1197,7 +1195,7 @@ GtkWidget* create_window (int has_rc) {
         ed.common_spinbutton = gtk_spin_button_new (GTK_ADJUSTMENT (NULL), 1, 2);
         g_object_ref(ed.common_spinbutton);
         gtk_spin_button_set_numeric ((GtkSpinButton*)ed.common_spinbutton,1 );
-        gtk_entry_set_alignment ((GtkEntry*)ed.common_spinbutton,1 );
+        gtk_editable_set_alignment (GTK_EDITABLE(ed.common_spinbutton), 1.0f);
         gtk_widget_set_size_request (ed.common_spinbutton,50, -1);
         gtk_widget_set_visible(ed.common_spinbutton, TRUE);
         gtk_grid_attach (GTK_GRID (patch_table), ed.common_spinbutton, 39, 0, 5, 1);
@@ -1354,7 +1352,7 @@ GtkWidget* create_window (int has_rc) {
             g_object_set_data_full (G_OBJECT (window1), "loopbutton", widget,
                                     (GDestroyNotify) g_object_unref);
 
-            g_signal_connect (widget, "clicked",
+            g_signal_connect (widget, "toggled",
                               G_CALLBACK (on_lfo_button_clicked),
                               NULL);
 
@@ -1370,11 +1368,11 @@ GtkWidget* create_window (int has_rc) {
             g_object_set_data_full (G_OBJECT (window1), "touchbutton", widget,
                                     (GDestroyNotify) g_object_unref);
             /*
-            g_signal_connect (ed.wheelbutton[ed.op][0], "clicked",
+            g_signal_connect (ed.wheelbutton[ed.op][0], "toggled",
             	G_CALLBACK (on_button_clicked),
             	(NULL+(WHEELBUTTON<<4))+ed.op);
             */
-            g_signal_connect (widget, "clicked",
+            g_signal_connect (widget, "toggled",
                               G_CALLBACK (on_lfo_button_clicked),
                               NULL+1);
             gtk_widget_set_visible(widget, TRUE);
@@ -1417,7 +1415,7 @@ GtkWidget* create_window (int has_rc) {
         g_object_ref(ed.wheelbutton[ed.op][0]);
         g_object_set_data_full (G_OBJECT (window1), "wheelbutton", ed.wheelbutton[ed.op][0],
                                 (GDestroyNotify) g_object_unref);
-        g_signal_connect (ed.wheelbutton[ed.op][0], "clicked",
+        g_signal_connect (ed.wheelbutton[ed.op][0], "toggled",
                           G_CALLBACK (on_button_clicked),
                           (NULL+(WHEELBUTTON<<4))+ed.op);
         gtk_widget_set_tooltip_text (ed.wheelbutton[ed.op][0], "modulation source");
@@ -1470,7 +1468,7 @@ GtkWidget* create_window (int has_rc) {
         gtk_grid_attach (GTK_GRID (ed.table[ed.op]), ed.expressionbutton[ed.op], 13, 13, 1, 1);
         gtk_widget_set_size_request (ed.expressionbutton[ed.op], CSZ, CSZ);
 
-        g_signal_connect (ed.expressionbutton[ed.op], "clicked",
+        g_signal_connect (ed.expressionbutton[ed.op], "toggled",
                           G_CALLBACK (on_button_clicked),
                           (NULL+(EXPRESSIONBUTTON<<4))+ed.op);
 
@@ -1547,7 +1545,7 @@ GtkWidget* create_window (int has_rc) {
                     gtk_grid_attach (GTK_GRID (ed.table[ed.op]), ed.od[ed.op][x], x+14, 1, 1, 1);
 
 
-                g_signal_connect (ed.od[ed.op][x], "clicked",
+                g_signal_connect (ed.od[ed.op][x], "toggled",
                                   G_CALLBACK (on_od_clicked),
                                   (NULL+x)+(ed.op<<4));
 
@@ -1562,7 +1560,7 @@ GtkWidget* create_window (int has_rc) {
             gtk_grid_attach (GTK_GRID (ed.table[ed.op]), ed.wawebutton[ed.op], 20, 0, 1, 1);
             gtk_widget_set_size_request (ed.wawebutton[ed.op], CSZ, CSZ);
 
-            g_signal_connect (ed.wawebutton[ed.op], "clicked",
+            g_signal_connect (ed.wawebutton[ed.op], "toggled",
                               G_CALLBACK (on_button_clicked),
                               (NULL+(WAWEBUTTON<<4))+ed.op);
 
@@ -1576,7 +1574,7 @@ GtkWidget* create_window (int has_rc) {
             gtk_grid_attach (GTK_GRID (ed.table[ed.op]), ed.lowpassbutton[ed.op], 21, 0, 1, 1);
             gtk_widget_set_size_request (ed.lowpassbutton[ed.op], CSZ, CSZ);
 
-            g_signal_connect (ed.lowpassbutton[ed.op], "clicked",
+            g_signal_connect (ed.lowpassbutton[ed.op], "toggled",
                               G_CALLBACK (on_button_clicked),
                               (NULL+(LOWPASSBUTTON<<4))+ed.op);
 
@@ -1591,7 +1589,7 @@ GtkWidget* create_window (int has_rc) {
             gtk_grid_attach (GTK_GRID (ed.table[ed.op]), ed.waweshapebutton[ed.op], 14, 0, 1, 2);
             gtk_widget_set_size_request (ed.waweshapebutton[ed.op], CSZ, CSZ);
 
-            g_signal_connect (ed.waweshapebutton[ed.op], "clicked",
+            g_signal_connect (ed.waweshapebutton[ed.op], "toggled",
                               G_CALLBACK (on_button_clicked),
                               (NULL+(WAWESHAPEBUTTON<<4))+ed.op);
 
@@ -1606,7 +1604,7 @@ GtkWidget* create_window (int has_rc) {
             gtk_grid_attach (GTK_GRID (ed.table[ed.op]), ed.phasefollowkeybutton[ed.op], 3, 10, 1, 1);
             gtk_widget_set_size_request (ed.phasefollowkeybutton[ed.op], CSZ, CSZ);
 
-            g_signal_connect (ed.phasefollowkeybutton[ed.op], "clicked",
+            g_signal_connect (ed.phasefollowkeybutton[ed.op], "toggled",
                               G_CALLBACK (on_button_clicked),
                               (NULL+(PHASEFOLLOWKEYBUTTON<<4))+ed.op);
 
@@ -1621,7 +1619,7 @@ GtkWidget* create_window (int has_rc) {
             gtk_grid_attach (GTK_GRID (ed.table[ed.op]), ed.magicbutton[ed.op], 21, 2, 1, 1);
             gtk_widget_set_size_request (ed.magicbutton[ed.op], CSZ, CSZ);
 
-            g_signal_connect (ed.magicbutton[ed.op], "clicked",
+            g_signal_connect (ed.magicbutton[ed.op], "toggled",
                               G_CALLBACK (on_button_clicked),
                               (NULL+(MAGICBUTTON<<4))+ed.op);
 
@@ -1726,7 +1724,7 @@ GtkWidget* create_window (int has_rc) {
                                  x, 0, 2, 1);
 
             gtk_widget_set_size_request (ed.temperament[t], CSZ, CSZ);
-            g_signal_connect (ed.temperament[t], "clicked",
+            g_signal_connect (ed.temperament[t], "toggled",
                               G_CALLBACK (on_temperament_clicked),
                               (NULL+t));
 
@@ -1755,7 +1753,7 @@ GtkWidget* create_window (int has_rc) {
             g_object_ref(ed.shruti[t]);
             g_object_set_data_full (G_OBJECT (window1), "", ed.shruti[t],
                                     (GDestroyNotify) g_object_unref);
-            g_signal_connect (ed.shruti[t], "clicked",
+            g_signal_connect (ed.shruti[t], "toggled",
                               G_CALLBACK (on_shruti_button_clicked),
                               NULL+t);
             gtk_widget_set_visible(ed.shruti[t], TRUE);
