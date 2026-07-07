@@ -136,6 +136,21 @@ static int mx44_jack_process (jack_nframes_t nframes, void *arg)
   if (poll(mx44->pfd, mx44->npfd, 0) > 0)
     mx44_midi_in( mx44, mx44->seq_handle);
 
+  /* Finding 4: drain UI→audio parameter ringbuffer */
+  if (mx44->param_rb) {
+    mx44_param_msg_t pmsg;
+    while (jack_ringbuffer_read_space(mx44->param_rb) >= sizeof(pmsg)) {
+      jack_ringbuffer_read(mx44->param_rb, (char *)&pmsg, sizeof(pmsg));
+      if (pmsg.size == 2)
+        *(int16_t *)((char *)&mx44->tmpPatch[pmsg.channel] + pmsg.offset) = pmsg.value;
+      else if (pmsg.size == 1)
+        *(uint8_t *)((char *)&mx44->tmpPatch[pmsg.channel] + pmsg.offset) = (uint8_t)pmsg.value;
+      else if (pmsg.size == 0 &&
+               jack_ringbuffer_read_space(mx44->param_rb) >= sizeof(Mx44patch))
+        jack_ringbuffer_read(mx44->param_rb, (char *)&mx44->tmpPatch[pmsg.channel],
+                             sizeof(Mx44patch));
+    }
+  }
 
   float *left
     = (float *) jack_port_get_buffer (port_L, nframes);
@@ -184,7 +199,7 @@ mx44_jack_shutdown (void *arg)
   //  decides to disconnect the client.
   //
 
-  exit (1);
+  exit (0);  /* Finding 11: exit(0) so atexit/save_state runs on JACK shutdown */
 }
 static int
 mx44_jack_init(Mx44state *mx44)
@@ -368,8 +383,13 @@ short mx44_psin(short n)
 
 Mx44state * mx44_new(int maxpoly)
 {
+  if (maxpoly < 1 || maxpoly > 256) maxpoly = 64;  /* Finding 8 */
   Mx44state* mx44 = malloc(sizeof(Mx44state));
   memset(mx44, 0, sizeof(Mx44state));
+
+  mx44->param_rb = jack_ringbuffer_create(MX44_PARAM_RB_SIZE);  /* Finding 4 */
+  if (mx44->param_rb)
+    jack_ringbuffer_mlock(mx44->param_rb);
 
   mx44->voices = malloc(sizeof(Mx44voice) * maxpoly + sizeof(mmx_t));
   memset(mx44->voices, 0, sizeof(Mx44voice) * maxpoly + sizeof(mmx_t));
@@ -871,14 +891,17 @@ void w( Mx44state * mx44, Mx44voice *voice, int dst_op, int key, int harmonic, i
   detune = (mx44->clst[voice->channel] *detune)>>7;
   detune = (((FIXMUL(detune,detune)*detune)) + (detune<<5))<<1;
 
-  if(mx44->temperament != 3)
-    key = mx44->keyTable[mx44->temperament][key];
-  else
-    {
-      int mod = (key+10)%12;
-      int off = mx44->shruti[mod];
-      key = mx44->keyTable[mx44->temperament+off][key];
-    }
+  {
+    unsigned char t = mx44->temperament < 8 ? mx44->temperament : 0;  /* Finding 3 */
+    if(t != 3)
+      key = mx44->keyTable[t][key];
+    else
+      {
+        int mod = (key+10)%12;
+        int off = mx44->shruti[mod] & 1;
+        key = mx44->keyTable[t+off][key];
+      }
+  }
 
   key =  ((((long long) key * harmonic)>>5)+detune);
 
@@ -1024,7 +1047,8 @@ void mix(Mx44state * mx44,Mx44voice *voice,int op,int volume,int balance,int key
 {
   int left,right,b;
   volume = (FIXMUL(volume,volume)+volume)>>1;
-  left = right = volume = FIXMUL(volume,(mx44->keyTable[mx44->temperament][76-(key>>2)]>>6));
+  { unsigned char _t = mx44->temperament < 8 ? mx44->temperament : 0;  /* Finding 3 */
+  left = right = volume = FIXMUL(volume,(mx44->keyTable[_t][76-(key>>2)]>>6)); }
 
   b = FIXMUL(volume,balance)<<1;
 
@@ -1176,6 +1200,8 @@ int bias(Mx44state * mx44,int op,int key,int velocity,Mx44patch *patch)
 
 void mx44_noteon(Mx44state * mx44,int channel,int key,int velocity)
 {
+  if (key > 127) return;  /* Finding 1: MIDI note out of range */
+
   static /*const*/ mmx_t off_60    = (mmx_t)0x14d414d414d414d4LL;
 
   //static /*const*/ mmx_t off_60    = (mmx_t)0x14e414e414e414e4LL;
@@ -1211,7 +1237,8 @@ void mx44_noteon(Mx44state * mx44,int channel,int key,int velocity)
 
 
   //voice->delay_time = ((double)patch->mod_delay/mx44->keyTable[key])*5000;
-  voice->delay_time = ((double)patch->mod_delay/mx44->keyTable[mx44->temperament][key])*5000;
+  { unsigned char _t = mx44->temperament < 8 ? mx44->temperament : 0;  /* Finding 3 */
+  voice->delay_time = ((double)patch->mod_delay/mx44->keyTable[_t][key])*5000; }
 
   if(patch->button[0]&PHASEFOLLOWKEYBUTTON)
     voice->state02.d[0] = (patch->phase[0][0]<<17) + (patch->phase[0][1]*(key<<12)) - (PHASEALIGN);
@@ -1357,6 +1384,7 @@ void mx44_noteon(Mx44state * mx44,int channel,int key,int velocity)
 }
 void mx44_noteoff(Mx44state * mx44,int channel,int key,int velocity)
 {
+  if (key > 127) return;  /* Finding 1: MIDI note out of range */
   Mx44voice *voice;
   channel&=CHANNELMASK;
   if(mx44->holdpedal[channel])
@@ -1393,6 +1421,7 @@ void mx44_noteoff(Mx44state * mx44,int channel,int key,int velocity)
 
 void mx44_pgmchange(Mx44state* mx44,int channel,int patchnumber)
 {
+  if ((unsigned)patchnumber > 127) return;  /* Finding 2: program number out of range */
   //  short *lfo;
   channel &= CHANNELMASK;
 
@@ -1658,7 +1687,7 @@ void mx44_control(Mx44state * mx44,int channel, int control, int data)
       }
       break;
     default:
-      printf("control: %d data %d\n",control,data);
+      break;  /* Finding 10: printf removed from RT callback */
     }
 }
 

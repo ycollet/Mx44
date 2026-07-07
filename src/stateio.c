@@ -62,7 +62,10 @@ get_patchname(const char* path, const char* patch)
     }
 
     char *ptr = patchname;
-    strcpy(patchname, path);
+    if (path && pathlen > 0)  /* Finding 7: guard against NULL path */
+        strcpy(patchname, path);
+    else
+        patchname[0] = '\0';
     ptr += pathlen;
 
     if (glue)
@@ -152,7 +155,20 @@ void load_state(Mx44state * mx44,
       else
 	fprintf(stderr, "Data error reading: %s: %s\n",
 		strerror(errno), pname);
-      
+
+      /* Finding 5: validate index-bearing fields from untrusted patch file */
+      if (mx44->temperament > 7) mx44->temperament = 0;
+      for (int _i = 0; _i < MIDICHANNELS; _i++)
+        if ((unsigned char)mx44->patchNo[_i] > 127) mx44->patchNo[_i] = 0;
+      for (int _i = 0; _i < 12; _i++)
+        mx44->shruti[_i] &= 1;
+
+      /* Finding 6: ensure all patch names are null-terminated */
+      for (int _i = 0; _i < 128; _i++)
+        mx44->patch[_i].name[sizeof(mx44->patch[_i].name) - 1] = '\0';
+      for (int _i = 0; _i < MIDICHANNELS; _i++)
+        mx44->tmpPatch[_i].name[sizeof(mx44->tmpPatch[_i].name) - 1] = '\0';
+
       close(fd);
       free(pname);
     }
@@ -215,5 +231,7 @@ void save_state(Mx44state * mx44)
   
   fprintf(stderr,"Thankyou for using Mx44!\n");
   free(userpatch_name);
+  userpatch_name = NULL;
   close(patch_fd);
+  patch_fd = -1;
 }

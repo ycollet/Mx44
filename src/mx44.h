@@ -22,7 +22,18 @@
 #define MX44_H
 
 #include "mmx.h"
-#include <alsa/asoundlib.h>  
+#include <alsa/asoundlib.h>
+#include <jack/ringbuffer.h>
+
+/* Thread-safe parameter message: UI thread → JACK audio thread (Finding 4) */
+typedef struct {
+    uint16_t offset;   /* byte offset into Mx44patch */
+    uint8_t  channel;  /* MIDI channel 0-15 */
+    uint8_t  size;     /* 1=uint8_t  2=int16_t  0=full Mx44patch follows */
+    int16_t  value;    /* field value (unused when size==0) */
+} mx44_param_msg_t;
+
+#define MX44_PARAM_RB_SIZE 8192
 //#define OMNIMODE 
 
 
@@ -230,9 +241,12 @@ typedef struct { // Mx44state
   mmx_t wheel;
 
 
+  jack_ringbuffer_t *param_rb;        /* UI→audio parameter ringbuffer (Finding 4) */
+  Mx44patch          uiPatch[MIDICHANNELS]; /* UI-owned shadow of tmpPatch (Finding 4) */
+
   Mx44voice *voices;
   Mx44voice *que[5]; // assigned, held, released, silent, excess held
-  Mx44voice *last[5]; 
+  Mx44voice *last[5];
   Mx44voice *keyboard[MIDICHANNELS][128][4];
   int keyTable[8][128];
   unsigned char temperament;

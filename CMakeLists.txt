@@ -20,7 +20,13 @@ add_executable(mx44
     src/main.c
 )
 
-target_compile_options(mx44 PRIVATE -O2 -Wall)
+target_compile_options(mx44 PRIVATE
+    -O2 -Wall -Wformat -Wformat-security
+    -fstack-protector-strong
+    -D_FORTIFY_SOURCE=2
+    -fPIE
+)
+target_link_options(mx44 PRIVATE -pie)
 target_compile_definitions(mx44 PRIVATE DATADIR="${DATADIR}" _REENTRANT)
 
 target_include_directories(mx44 PRIVATE

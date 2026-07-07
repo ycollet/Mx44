@@ -24,6 +24,7 @@
 #include <stdlib.h>
 
 #include <gtk/gtk.h>
+#include <jack/ringbuffer.h>
 
 #include "mx44.h"
 #include <math.h>
@@ -49,7 +50,39 @@ extern Mx44state *      mx44;
 
 static Mx44patch *      mx44patch;      // Stored patches
 static char*            mx44patchNo;    // index of patch in use
-static Mx44patch*       mx44tmpPatch;   // copy of patch in use.
+static Mx44patch*       mx44tmpPatch;   // UI-side shadow (mx44->uiPatch)
+
+/* Finding 4: helpers that write to uiPatch AND queue the change for the JACK thread */
+static void _ui_s16(int ch, int16_t *field, int16_t val)
+{
+    *field = val;
+    if (!mx44->param_rb) return;
+    mx44_param_msg_t m;
+    m.channel = (uint8_t)ch;
+    m.size    = 2;
+    m.offset  = (uint16_t)((char *)field - (char *)&mx44->uiPatch[ch]);
+    m.value   = val;
+    jack_ringbuffer_write(mx44->param_rb, (const char *)&m, sizeof(m));
+}
+static void _ui_u8(int ch, uint8_t *field, uint8_t val)
+{
+    *field = val;
+    if (!mx44->param_rb) return;
+    mx44_param_msg_t m;
+    m.channel = (uint8_t)ch;
+    m.size    = 1;
+    m.offset  = (uint16_t)((char *)field - (char *)&mx44->uiPatch[ch]);
+    m.value   = (int16_t)val;
+    jack_ringbuffer_write(mx44->param_rb, (const char *)&m, sizeof(m));
+}
+static void _ui_patch(int ch, const Mx44patch *src)
+{
+    mx44->uiPatch[ch] = *src;
+    if (!mx44->param_rb) return;
+    mx44_param_msg_t hdr = {0, (uint8_t)ch, 0, 0};
+    jack_ringbuffer_write(mx44->param_rb, (const char *)&hdr, sizeof(hdr));
+    jack_ringbuffer_write(mx44->param_rb, (const char *)src, sizeof(Mx44patch));
+}
 
 static int midichannel = 0;
 static int group,bank,patch;
@@ -505,122 +538,62 @@ void on_value_changed( GtkAdjustment *adj, hint_t* hint)
     {
     case MISC:
       if(hint->index == 0) // phase init
-	{
-	  mx44tmpPatch[ midichannel ].phase[hint->op][0]
-	    = value * 320 ;
-	}
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].phase[hint->op][0], value * 320);
       else if(hint->index == 1) // phase velocity
-	{
-	  mx44tmpPatch[ midichannel ].phase[hint->op][1]
-	    = value * 320 ;
-	}
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].phase[hint->op][1], value * 320);
       else if(hint->index == 2) // velocity sensitivity
-	{
-	  mx44tmpPatch[ midichannel ].velocity[hint->op]
-	    = value * 320 ;
-	}
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].velocity[hint->op], value * 320);
       else if(hint->index == 3) // output volume
-	{
-	  mx44tmpPatch[ midichannel ].mix[hint->op][0]
-	    = value * 320 ;
-	}
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].mix[hint->op][0], value * 320);
       else if(hint->index == 4)  // output balance
-	{
-	  mx44tmpPatch[ midichannel ].mix[hint->op][1]
-	    = value * 177 ;
-	}
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].mix[hint->op][1], value * 177);
       break;
     case ENV1: // envelope time
-      {
-	mx44tmpPatch[ midichannel ].env_time[hint->op][hint->index]
-	  = value * 320 ;
-	break;
-      }
+      _ui_s16(midichannel, &mx44tmpPatch[midichannel].env_time[hint->op][hint->index], value * 320);
+      break;
     case ENV2: // envelope level
-      {
-	mx44tmpPatch[ midichannel ].env_level[hint->op][hint->index]
-	  = value * 80;
-	break;
-      }
+      _ui_s16(midichannel, &mx44tmpPatch[midichannel].env_level[hint->op][hint->index], value * 80);
+      break;
     case ENV3:
       if(hint->index == 0) // attacktime velocityfollow
-	{
-	  mx44tmpPatch[ midichannel ].velocityfollow[hint->op]
-	    = value * 320 ;
-	}
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].velocityfollow[hint->op], value * 320);
       else if(hint->index == 1) // attack/release keyfollow
-	{
-	  mx44tmpPatch[ midichannel ].keyfollow[hint->op][0]
-	    = value * 320 ;
-	}
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].keyfollow[hint->op][0], value * 320);
       else if(hint->index == 2) // sustainloop keyfollow
-	{
-	  mx44tmpPatch[ midichannel ].keyfollow[hint->op][1]
-	    = value * 320 ;
-	}
-
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].keyfollow[hint->op][1], value * 320);
       break;
     case FREQ:
       if(hint->index == 0) // frequency course
-	{
-	  mx44tmpPatch[ midichannel ].harmonic[hint->op]
-	    = value * 128 ;
-	}
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].harmonic[hint->op], value * 128);
       else if(hint->index == 2) // frequency offset
-	{
-	  mx44tmpPatch[ midichannel ].detune[hint->op]
-	    = value * 100;
-	}
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].detune[hint->op], value * 100);
       else if(hint->index == 3) // intonation amount
-	{
-	  mx44tmpPatch[ midichannel ].intonation[hint->op][0]
-	    = value * 327.6 ;
-	}
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].intonation[hint->op][0], value * 327.6);
       else if(hint->index == 4) // intonation decay
-	{
-	  mx44tmpPatch[ midichannel ].intonation[hint->op][1]
-	    = value * 327.6 ;
-	}
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].intonation[hint->op][1], value * 327.6);
       break;
     case BIAS:
       if(hint->index == 0) // breakpoint
-	{
-	  mx44tmpPatch[ midichannel ].breakpoint[hint->op]
-	    = value;
-	}
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].breakpoint[hint->op], value);
       else if(hint->index == 1) // bias low
-	{
-	  mx44tmpPatch[ midichannel ].keybias[hint->op][1]
-	    = value * value;
-	}
-      else if(hint->index == 2) // bias low
-	{
-	  mx44tmpPatch[ midichannel ].keybias[hint->op][0]
-	    = value * value;
-	}
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].keybias[hint->op][1], value * value);
+      else if(hint->index == 2) // bias high
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].keybias[hint->op][0], value * value);
       break;
     case MOD1:
-      mx44tmpPatch[ midichannel ].pm[hint->op][hint->index]
-	= value * 320;
+      _ui_s16(midichannel, &mx44tmpPatch[midichannel].pm[hint->op][hint->index], value * 320);
       break;
     case MOD2:
-      mx44tmpPatch[ midichannel ].am[hint->op][hint->index]
-	= value * 320;
+      _ui_s16(midichannel, &mx44tmpPatch[midichannel].am[hint->op][hint->index], value * 320);
       break;
     case DELAY:
       puts("no delay yet");
       break;
     case DIST:
       puts("no overdrive yet");
-
       break;
     case LFO:
-
-      mx44tmpPatch[ midichannel ].lfo[hint->index]
-	= value * 320;
-      //puts("no LFO yet");
-      //printf("index: %f\n",value * 320);//hint->index);
-
+      _ui_s16(midichannel, &mx44tmpPatch[midichannel].lfo[hint->index], value * 320);
       break;
     }
     if (copied && hint->group != DELAY && hint->group != DIST && hint->group != LFO)
@@ -858,7 +831,7 @@ void on_od_clicked (GtkButton *button,
 {
   int value = ((long)user_data)&0x0F;
   int op = ((long)user_data)>>4;
-  mx44tmpPatch[ midichannel ].od[op] = value;
+  _ui_u8(midichannel, &mx44tmpPatch[midichannel].od[op], (uint8_t)value);
   gtk_widget_set_sensitive((GtkWidget*)ed.copybutton[op], TRUE);
   if (copied)
       gtk_widget_set_sensitive((GtkWidget*)ed.pastebutton[op], TRUE);
@@ -899,9 +872,11 @@ void on_lfo_button_clicked (GtkCheckButton *button,
 {
 
   if(button == (GtkCheckButton*)ed.lfo_button[0])
-    mx44tmpPatch[ midichannel ].lfo_button[0] = gtk_check_button_get_active(button);
+    _ui_u8(midichannel, (uint8_t*)&mx44tmpPatch[midichannel].lfo_button[0],
+           gtk_check_button_get_active(button));
   else if(button == (GtkCheckButton*)ed.lfo_button[1])
-    mx44tmpPatch[ midichannel ].lfo_button[1] = gtk_check_button_get_active(button);
+    _ui_u8(midichannel, (uint8_t*)&mx44tmpPatch[midichannel].lfo_button[1],
+           gtk_check_button_get_active(button));
 }
 
 
@@ -911,16 +886,9 @@ void on_button_clicked (GtkCheckButton *button,
 {
   int op = ((long)user_data)&0x0F;
   int number = ((long)user_data)>>4;
-  char b = mx44tmpPatch[ midichannel ].button[op];
-
-  if(gtk_check_button_get_active(button))
-    {
-      mx44tmpPatch[ midichannel ].button[op] = b |number;
-    }
-  else
-    {
-      mx44tmpPatch[ midichannel ].button[op] = b &(~number);
-    }
+  uint8_t b = mx44tmpPatch[midichannel].button[op];
+  _ui_u8(midichannel, (uint8_t*)&mx44tmpPatch[midichannel].button[op],
+         gtk_check_button_get_active(button) ? (b | number) : (b & ~number));
   gtk_widget_set_sensitive((GtkWidget*)ed.copybutton[op], TRUE);
   if (copied)
     gtk_widget_set_sensitive((GtkWidget*)ed.pastebutton[op], TRUE);
@@ -944,7 +912,7 @@ void  patch_changed(void)
 
 	//puts("patch_changed");
 
-	mx44tmpPatch[midichannel] = mx44patch[midipatch];
+	_ui_patch(midichannel, &mx44patch[midipatch]);
 
 	set_widgets(mx44tmpPatch,midichannel,-1);
       }
@@ -1034,7 +1002,10 @@ void on_save_button_toggled (GtkToggleButton *togglebutton,
       if(savebutton)
 	{
 	  printf("patch: %i channel %i\n",mx44patchNo [midichannel] ,midichannel);
-	  strcpy( mx44tmpPatch[midichannel].name,gtk_editable_get_text(GTK_EDITABLE(patchname)));
+	  strncpy(mx44tmpPatch[midichannel].name,
+	          gtk_editable_get_text(GTK_EDITABLE(patchname)),
+	          sizeof(mx44tmpPatch[midichannel].name) - 1);
+	  mx44tmpPatch[midichannel].name[sizeof(mx44tmpPatch[midichannel].name) - 1] = '\0'; /* Finding 6 */
 	  mx44patch[(unsigned)mx44patchNo[midichannel]]
             = mx44tmpPatch[midichannel];
 	}
@@ -1108,29 +1079,29 @@ void on_paste_button_pressed (GtkButton * button,
     int i;
     for (i = 0; i < 8; ++i)
     {
-        mx44tmpPatch[midichannel].env_level[op][i] = mx44op_buf.env_level[i];
-        mx44tmpPatch[midichannel].env_time[op][i]  = mx44op_buf.env_time[i];
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].env_level[op][i], mx44op_buf.env_level[i]);
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].env_time[op][i],  mx44op_buf.env_time[i]);
     }
     for (i = 0; i < 4; ++i)
     {
-        mx44tmpPatch[midichannel].pm[op][i] = mx44op_buf.pm[i];
-        mx44tmpPatch[midichannel].am[op][i] = mx44op_buf.am[i];
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].pm[op][i], mx44op_buf.pm[i]);
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].am[op][i], mx44op_buf.am[i]);
     }
     for (i = 0; i < 2; ++i)
     {
-        mx44tmpPatch[midichannel].mix[op][i] =        mx44op_buf.mix[i];
-        mx44tmpPatch[midichannel].intonation[op][i] = mx44op_buf.intonation[i];
-        mx44tmpPatch[midichannel].keybias[op][i] =    mx44op_buf.keybias[i];
-        mx44tmpPatch[midichannel].keyfollow[op][i] =  mx44op_buf.keyfollow[i];
-        mx44tmpPatch[midichannel].phase[op][i] =      mx44op_buf.phase[i];
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].mix[op][i],        mx44op_buf.mix[i]);
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].intonation[op][i], mx44op_buf.intonation[i]);
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].keybias[op][i],    mx44op_buf.keybias[i]);
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].keyfollow[op][i],  mx44op_buf.keyfollow[i]);
+        _ui_s16(midichannel, &mx44tmpPatch[midichannel].phase[op][i],      mx44op_buf.phase[i]);
     }
-    mx44tmpPatch[midichannel].harmonic[op] =       mx44op_buf.harmonic;
-    mx44tmpPatch[midichannel].detune[op] =         mx44op_buf.detune;
-    mx44tmpPatch[midichannel].velocityfollow[op] = mx44op_buf.velocityfollow;
-    mx44tmpPatch[midichannel].od[op] =             mx44op_buf.od;
-    mx44tmpPatch[midichannel].button[op] =         mx44op_buf.button;
-    mx44tmpPatch[midichannel].breakpoint[op] =     mx44op_buf.breakpoint;
-    mx44tmpPatch[midichannel].velocity[op] =       mx44op_buf.velocity;
+    _ui_s16(midichannel, &mx44tmpPatch[midichannel].harmonic[op],       mx44op_buf.harmonic);
+    _ui_s16(midichannel, &mx44tmpPatch[midichannel].detune[op],         mx44op_buf.detune);
+    _ui_s16(midichannel, &mx44tmpPatch[midichannel].velocityfollow[op], mx44op_buf.velocityfollow);
+    _ui_u8 (midichannel, &mx44tmpPatch[midichannel].od[op],             mx44op_buf.od);
+    _ui_u8 (midichannel, (uint8_t*)&mx44tmpPatch[midichannel].button[op], mx44op_buf.button);
+    _ui_s16(midichannel, &mx44tmpPatch[midichannel].breakpoint[op],     mx44op_buf.breakpoint);
+    _ui_s16(midichannel, &mx44tmpPatch[midichannel].velocity[op],       mx44op_buf.velocity);
 
     set_widgets(mx44tmpPatch,midichannel,mx44patchNo[midichannel]);
 
@@ -1947,7 +1918,9 @@ main_interface (int argc, char *argv[])
    */
   mx44patch =   mx44->patch;
   mx44patchNo = mx44->patchNo;
-  mx44tmpPatch = newpatch.tmp = mx44->tmpPatch;
+  /* Finding 4: UI owns uiPatch; JACK thread owns tmpPatch (updated via param_rb) */
+  memcpy(mx44->uiPatch, mx44->tmpPatch, sizeof(mx44->uiPatch));
+  mx44tmpPatch = newpatch.tmp = mx44->uiPatch;
 
   memset(&mx44op_buf, 0, sizeof(mx44op_copypaste_buf));
 
