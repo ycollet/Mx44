@@ -14,13 +14,26 @@ Mx44 is a multichannel polyphonic synthesizer, loosely based on FM-synthesis, wi
 Building
 --------
 
-```
-cd src
-make
-sudo make install
+Mx44 uses [CMake](https://cmake.org/) (version 3.15 or later) as its build system.
+
+**Dependencies** (install via your package manager before building):
+- GTK+ 2.0
+- ALSA
+- JACK
+
+```bash
+cmake -B build
+cmake --build build
+sudo cmake --install build
 ```
 
-should do the trick. The default is to install the binary in `/usr/local/bin/` and to install the default patch file in `/usr/local/share/Mx44`.
+The default install prefix is `/usr/local/` — binary goes to `/usr/local/bin/` and the default patch file to `/usr/local/share/Mx44/`. To install elsewhere:
+
+```bash
+cmake -B build -DCMAKE_INSTALL_PREFIX=/your/prefix
+cmake --build build
+cmake --install build
+```
 
 
 
