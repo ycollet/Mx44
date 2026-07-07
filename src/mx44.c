@@ -127,7 +127,6 @@ static int mx44_jack_process (jack_nframes_t nframes, void *arg) {
     static int current = SAMPLES * 2;
 
 
-    static int called = 0;
     Mx44state *mx44 = arg;
 
     if (poll(mx44->pfd, mx44->npfd, 0) > 0)
@@ -332,8 +331,8 @@ mx44_jack_init(Mx44state *mx44) {
 
 
 
-static /*const*/ mmx_t high_mask = (mmx_t)0xFFFF0000FFFF0000LL;
-static /*const*/ mmx_t shrt_min  = (mmx_t)0x8000800080008000LL;
+static /*const*/ mmx_t high_mask = { .uq = 0xFFFF0000FFFF0000ULL };
+static /*const*/ mmx_t shrt_min  = { .uq = 0x8000800080008000ULL };
 //static mmx_t mmxtmp;
 
 
@@ -996,7 +995,7 @@ int bias(Mx44state * mx44,int op,int key,int velocity,Mx44patch *patch) {
 void mx44_noteon(Mx44state * mx44,int channel,int key,int velocity) {
     if (key > 127) return;  /* Finding 1: MIDI note out of range */
 
-    static /*const*/ mmx_t off_60    = (mmx_t)0x14d414d414d414d4LL;
+    static /*const*/ mmx_t off_60    = { .uq = 0x14d414d414d414d4ULL };
 
     //static /*const*/ mmx_t off_60    = (mmx_t)0x14e414e414e414e4LL;
 
