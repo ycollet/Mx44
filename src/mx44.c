@@ -32,16 +32,6 @@ extern opts * options;
 #include <limits.h>
 #include <math.h>
 
-/* high resolution processor clock count
- */
-static inline unsigned long long
-rdtsc()
-   {
-     unsigned long long int x;
-     __asm__ volatile (".byte 0x0f, 0x31" : "=A" (x));
-     return x;
-   }
-
 //////////////////////////////////////////////////////////////////
 //
 //   JACK interface adapted from jack_simple_client.c
@@ -371,8 +361,8 @@ short mx44_psin(short n)
 // #define S(n) (((n)*((n)^0x8000))>>13)^(((short)((n)^0x8000))>>15)
 
 
-// Better alternative: S(x) := (x² - 2) (x³ - x)
-// .. or perhaps:      S(x) := (x² - 1) (x³/2 - 1.0078125 x ) * 3.015625
+// Better alternative: S(x) := (xï¿½ - 2) (xï¿½ - x)
+// .. or perhaps:      S(x) := (xï¿½ - 1) (xï¿½/2 - 1.0078125 x ) * 3.015625
 //-------------------------------------------------------------------
 
 
@@ -1696,6 +1686,7 @@ void mx44run(Mx44state * mx44,Mx44voice *voice,
   int *env_step = env->step;
   int i;//, j = ENVLOOP/2;
   int itmp[4];
+  mmx_t mm0, mm1, mm2, mm3, mm4, mm5, mm6, mm7;
   movq_m2r(voice->out, mm1);        // Get the previous output             
   
   
@@ -2139,7 +2130,7 @@ void mx44run(Mx44state * mx44,Mx44voice *voice,
       paddw_m2r(voice->magicmodulation2,mm6);
       movq_r2m(mm6,voice->magicnumber);
 
-      /**/paddw_r2r(mm0,mm6);  // n¹ is in mm6, offset 60 degrees
+      /**/paddw_r2r(mm0,mm6);  // nï¿½ is in mm6, offset 60 degrees
 
       ////////// experimental ...
       //////////
@@ -2165,15 +2156,15 @@ void mx44run(Mx44state * mx44,Mx44voice *voice,
       pxor_r2r(mm5,mm0); // do alternating halfwawes
       
       /***/ pand_r2r(mm0,mm1);   // actually select selfmodulation and ..
-      /***/ psubw_r2r(mm1,mm6);  // .. phase modulate n¹ by n if selected
+      /***/ psubw_r2r(mm1,mm6);  // .. phase modulate nï¿½ by n if selected
       
-      /**/pmullw_m2r(voice->od,mm6); // n¹ is transposed to some harmonic
+      /**/pmullw_m2r(voice->od,mm6); // nï¿½ is transposed to some harmonic
       
-      /**/movq_r2r(mm6,mm5);   // n¹ is in mm5 and mm6
-      /**/paddw_m2r(shrt_min,mm6);  // x¹ is in mm6, offset 180 degrees
+      /**/movq_r2r(mm6,mm5);   // nï¿½ is in mm5 and mm6
+      /**/paddw_m2r(shrt_min,mm6);  // xï¿½ is in mm6, offset 180 degrees
       /**/pmulhw_r2r(mm5,mm6); // do halfwawes
       
-      /**/psraw_i2r(15,mm5);   // x¹ is either 0xFFFF or 0
+      /**/psraw_i2r(15,mm5);   // xï¿½ is either 0xFFFF or 0
       /**/pxor_r2r(mm5,mm6);   // do alternating halfwawes
       
       /****/movq_m2r(env->state02, mm5);  /// Get current state of env 0 and 2
@@ -2241,17 +2232,17 @@ void mx44run(Mx44state * mx44,Mx44voice *voice,
 
       movq_r2r(mm6,mm4);              // n is in mm6 and mm4
       paddw_m2r(shrt_min,mm6);        // x is in mm6, offset 180 degrees
-      /**/movq_r2r(mm1,mm2);              // n¹ is in mm1 and mm4
+      /**/movq_r2r(mm1,mm2);              // nï¿½ is in mm1 and mm4
       pmulhw_r2r(mm4,mm6);            // do halfwawes
-      /**/paddw_m2r(shrt_min,mm1);        // x¹ is in mm1, offset 180 degrees
+      /**/paddw_m2r(shrt_min,mm1);        // xï¿½ is in mm1, offset 180 degrees
       psraw_i2r(15,mm4);              // x is either 0xFFFF or 0
       /**/pmulhw_r2r(mm2,mm1);            // do halfwawes
       pxor_r2r(mm4,mm6);              // do alternating halfwawes
-      /**/psraw_i2r(15,mm2);              // x¹ is either 0xFFFF or 0
+      /**/psraw_i2r(15,mm2);              // xï¿½ is either 0xFFFF or 0
       /**/pxor_r2r(mm2,mm1);              // do alternating halfwawes
 
             
-      psubw_r2r(mm2,mm6);             // difference between nx, nx¹
+      psubw_r2r(mm2,mm6);             // difference between nx, nxï¿½
 
       movq_r2r(mm0,mm2);
       psraw_i2r(1,mm2);               // dampen raw signal
