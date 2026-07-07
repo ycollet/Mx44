@@ -15,7 +15,7 @@
  *   c[]
  *
  *
- */ 
+ */
 #include "cmdline_opts.h"
 
 #include <stdlib.h>
@@ -34,8 +34,7 @@ static struct option longopts[] = {
 };
 
 
-static void showusage(char* argvzero)
-{
+static void showusage(char* argvzero) {
     printf("usage:  %s [options]\n", argvzero);
     printf("options:\n");
     printf("    -l, --load-from     patch file to load\n");
@@ -52,8 +51,7 @@ static void showusage(char* argvzero)
     printf("distributed under the terms of the GNU GPLv3\n");
 }
 
-opts * get_cmdline_opts(int argc, char **argv)
-{
+opts * get_cmdline_opts(int argc, char **argv) {
     int optcount = 0;
     while (longopts[optcount].name)
         ++optcount;
@@ -62,8 +60,7 @@ opts * get_cmdline_opts(int argc, char **argv)
     char* sop = shortopts;
     struct option * lop = longopts;
 
-    for (; lop < &longopts[optcount]; ++lop)
-    {
+    for (; lop < &longopts[optcount]; ++lop) {
         *sop++ = lop->val;
         if (lop->has_arg)
             *sop++ = ':';
@@ -71,8 +68,7 @@ opts * get_cmdline_opts(int argc, char **argv)
 
     opts * options = malloc(sizeof(opts));
 
-    if (!options)
-    {
+    if (!options) {
         fprintf(stderr, "memory allocation error "
                         "parsing commandline options\n");
         return 0;
@@ -80,38 +76,33 @@ opts * get_cmdline_opts(int argc, char **argv)
     /* initialize the options to zero! */
     memset(options, 0, sizeof(opts));
     options->voices = VOICEPOOL;
-    if (!getenv("DISPLAY"))
-    {
+    if (!getenv("DISPLAY")) {
         fprintf(stderr,"no DISPLAY found, running in console mode.\n");
         options->console = 1;
     }
 
-    for (;;)
-    {
+    for (;;) {
         int c = getopt_long(argc, argv, shortopts, longopts, 0);
 
         if (c == -1)
             break;
 
-        switch(c)
-        {
+        switch(c) {
         case 'l':
-            if (!(options->load_from = strdup(optarg)))
-            {
+            if (!(options->load_from = strdup(optarg))) {
                 fprintf(stderr, "out of memory processing %s=%s\n"
                                 "aborting command line processing!",
-                                longopts[optind].name, optarg);
+                        longopts[optind].name, optarg);
                 free(options);
                 return 0;
             }
             break;
 
         case 's':
-            if (!(options->save_to = strdup(optarg)))
-            {
+            if (!(options->save_to = strdup(optarg))) {
                 fprintf(stderr, "out of memory processing %s=%s\n"
                                 "aborting command line processing!",
-                                longopts[optind].name, optarg);
+                        longopts[optind].name, optarg);
                 free(options);
                 return 0;
             }
@@ -120,10 +111,9 @@ opts * get_cmdline_opts(int argc, char **argv)
         case 'v':
             options->voices = atoi(optarg);
             if (options->voices < MINVOICES
-             || options->voices > MAXVOICES)
-            {
+                    || options->voices > MAXVOICES) {
                 fprintf(stderr, "ignoring %s=%s\n",
-                                longopts[optind].name, optarg);
+                        longopts[optind].name, optarg);
                 options->voices = VOICEPOOL;
             }
             break;
@@ -146,8 +136,7 @@ opts * get_cmdline_opts(int argc, char **argv)
     }
 
     if (options->load_from)
-        if (!options->save_to)
-        {
+        if (!options->save_to) {
             options->cmderror = 1;
             showusage(argv[0]);
         }
@@ -155,8 +144,7 @@ opts * get_cmdline_opts(int argc, char **argv)
     return options;
 }
 
-void cleanup_opts(opts * options)
-{
+void cleanup_opts(opts * options) {
     if (!options)
         return;
     if (options->load_from)

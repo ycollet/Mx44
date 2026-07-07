@@ -16,7 +16,7 @@
  *   c[]
  *
  *
- */ 
+ */
 #include "stateio.h"
 
 #include <sys/types.h>
@@ -33,10 +33,8 @@ static char* userpatch_name = 0;
 static int patch_fd = -1;
 
 static char*
-get_patchname(const char* path, const char* patch)
-{
-    if (!patch)
-    {
+get_patchname(const char* path, const char* patch) {
+    if (!patch) {
         fprintf(stderr,"patch file name error\n");
         return 0;
     }
@@ -44,8 +42,7 @@ get_patchname(const char* path, const char* patch)
     int pathlen = 0;
     char glue = 0;
 
-    if (path)
-    {
+    if (path) {
         pathlen = strlen(path);
         if (pathlen > 0)
             if (path[pathlen - 1] != '/' && *patch !='/')
@@ -55,8 +52,7 @@ get_patchname(const char* path, const char* patch)
     int   patchlen = strlen(patch);
     char* patchname = malloc(pathlen + glue + patchlen + 1);
 
-    if (!patchname)
-    {
+    if (!patchname) {
         fprintf(stderr, "memory error for patch name and path\n");
         return 0;
     }
@@ -78,8 +74,7 @@ get_patchname(const char* path, const char* patch)
 
 void load_state(Mx44state * mx44,
                 const char* load_from,
-                const char* save_to)
-{
+                const char* save_to) {
     char* pname = 0;
     const char* home = getenv("HOME");
 
@@ -100,15 +95,13 @@ void load_state(Mx44state * mx44,
 
     int saveto = p;
 
-    if (load_from)
-    {
+    if (load_from) {
         --p;
         patches[p][0] = "";
         patches[p][1] = load_from;
     }
 
-    if (save_to)
-    {
+    if (save_to) {
         saveto = --p;
         patches[p][0] = "";
         patches[p][1] = save_to;
@@ -116,13 +109,10 @@ void load_state(Mx44state * mx44,
 
     int fd = -1;
 
-    while (patches[p][0])
-    {
+    while (patches[p][0]) {
         pname = get_patchname(patches[p][0], patches[p][1]);
-        if (pname)
-        {
-            if (saveto == p)
-            {
+        if (pname) {
+            if (saveto == p) {
                 userpatch_name = strdup(pname);
                 ++p;
                 continue;
@@ -132,7 +122,7 @@ void load_state(Mx44state * mx44,
                 break;
 
             fprintf(stderr, "error opening: %s : %s\n",
-                        pname, strerror(errno));
+                    pname, strerror(errno));
             free(pname);
         }
         ++p;
@@ -140,92 +130,87 @@ void load_state(Mx44state * mx44,
 
     int count;
 
-    if (fd > -1)
-    {
-      ssize_t r1 = read(fd, mx44->patch,
-                        sizeof(mx44->patch)
-                        + sizeof(mx44->tmpPatch)
-                        + sizeof(mx44->patchNo)
-                        + sizeof(mx44->monomode)
-                        + sizeof(mx44->shruti));
-      ssize_t r2 = read(fd, &mx44->temperament, sizeof(mx44->temperament));
-      count = (int)(r1 + r2);
+    if (fd > -1) {
+        ssize_t r1 = read(fd, mx44->patch,
+                          sizeof(mx44->patch)
+                          + sizeof(mx44->tmpPatch)
+                          + sizeof(mx44->patchNo)
+                          + sizeof(mx44->monomode)
+                          + sizeof(mx44->shruti));
+        ssize_t r2 = read(fd, &mx44->temperament, sizeof(mx44->temperament));
+        count = (int)(r1 + r2);
 
-      if (r1 > 0 && r2 > 0)
-        printf("patch data loaded from: %s\n", pname);
-      else
-        fprintf(stderr, "Data error reading: %s: %s\n",
-                strerror(errno), pname);
+        if (r1 > 0 && r2 > 0)
+            printf("patch data loaded from: %s\n", pname);
+        else
+            fprintf(stderr, "Data error reading: %s: %s\n",
+                    strerror(errno), pname);
 
-      /* Finding 5: validate index-bearing fields from untrusted patch file */
-      if (mx44->temperament > 7) mx44->temperament = 0;
-      for (int _i = 0; _i < MIDICHANNELS; _i++)
-        if ((unsigned char)mx44->patchNo[_i] > 127) mx44->patchNo[_i] = 0;
-      for (int _i = 0; _i < 12; _i++)
-        mx44->shruti[_i] &= 1;
+        /* Finding 5: validate index-bearing fields from untrusted patch file */
+        if (mx44->temperament > 7) mx44->temperament = 0;
+        for (int _i = 0; _i < MIDICHANNELS; _i++)
+            if ((unsigned char)mx44->patchNo[_i] > 127) mx44->patchNo[_i] = 0;
+        for (int _i = 0; _i < 12; _i++)
+            mx44->shruti[_i] &= 1;
 
-      /* Finding 6: ensure all patch names are null-terminated */
-      for (int _i = 0; _i < 128; _i++)
-        mx44->patch[_i].name[sizeof(mx44->patch[_i].name) - 1] = '\0';
-      for (int _i = 0; _i < MIDICHANNELS; _i++)
-        mx44->tmpPatch[_i].name[sizeof(mx44->tmpPatch[_i].name) - 1] = '\0';
+        /* Finding 6: ensure all patch names are null-terminated */
+        for (int _i = 0; _i < 128; _i++)
+            mx44->patch[_i].name[sizeof(mx44->patch[_i].name) - 1] = '\0';
+        for (int _i = 0; _i < MIDICHANNELS; _i++)
+            mx44->tmpPatch[_i].name[sizeof(mx44->tmpPatch[_i].name) - 1] = '\0';
 
-      close(fd);
-      free(pname);
+        close(fd);
+        free(pname);
     }
 
-    if (!userpatch_name)
-    {
-      fprintf(stderr, "user patch name could not be formed.\n"
-	      "patches will not be saved :-/\n");
-      return;
+    if (!userpatch_name) {
+        fprintf(stderr, "user patch name could not be formed.\n"
+                        "patches will not be saved :-/\n");
+        return;
     }
-    
+
     patch_fd = open(userpatch_name, O_RDWR | O_CREAT, 0666);
-    
+
     if (patch_fd > -1)
-      printf("patches will be saved to %s\n", userpatch_name);
+        printf("patches will be saved to %s\n", userpatch_name);
     else
-      fprintf(stderr, "error opening patch for writing: %s : %s.\n"
-	      "patches will not be saved :-(\n",
-	      userpatch_name, strerror(errno));
+        fprintf(stderr, "error opening patch for writing: %s : %s.\n"
+                        "patches will not be saved :-(\n",
+                userpatch_name, strerror(errno));
 }
 
 
-void save_state(Mx44state * mx44)
-{
-  puts("\n");
-  
-  if (!userpatch_name || patch_fd < 0)
-    return;
-  
-  lseek(patch_fd, 0, SEEK_SET);
-  ssize_t w1 = write(patch_fd, mx44->patch,        sizeof(mx44->patch));
-  ssize_t w2 = write(patch_fd, mx44->tmpPatch,     sizeof(mx44->tmpPatch));
-  ssize_t w3 = write(patch_fd, mx44->patchNo,      sizeof(mx44->patchNo));
-  ssize_t w4 = write(patch_fd, mx44->monomode,     sizeof(mx44->monomode));
-  ssize_t w5 = write(patch_fd, mx44->shruti,       sizeof(mx44->shruti));
-  ssize_t w6 = write(patch_fd, &mx44->temperament, sizeof(mx44->temperament));
-  int count = (int)(w1 + w2 + w3 + w4 + w5 + w6);
-  if (w1 < 0 || w2 < 0 || w3 < 0 || w4 < 0 || w5 < 0 || w6 < 0)
-    fprintf(stderr, "error during patch write: %s\n", strerror(errno));
+void save_state(Mx44state * mx44) {
+    puts("\n");
 
-  if(count ==
-       (int)(sizeof(mx44->patch)
-           + sizeof(mx44->tmpPatch)
-           + sizeof(mx44->patchNo)
-           + sizeof(mx44->monomode)
-           + sizeof(mx44->shruti)
-           + sizeof(mx44->temperament)))
-    {
-      printf("patch data saved to %s\n", userpatch_name);
-    }
-  else
-    fprintf(stderr, "error saving patch data :-|\n");
-  
-  fprintf(stderr,"Thankyou for using Mx44!\n");
-  free(userpatch_name);
-  userpatch_name = NULL;
-  close(patch_fd);
-  patch_fd = -1;
+    if (!userpatch_name || patch_fd < 0)
+        return;
+
+    lseek(patch_fd, 0, SEEK_SET);
+    ssize_t w1 = write(patch_fd, mx44->patch,        sizeof(mx44->patch));
+    ssize_t w2 = write(patch_fd, mx44->tmpPatch,     sizeof(mx44->tmpPatch));
+    ssize_t w3 = write(patch_fd, mx44->patchNo,      sizeof(mx44->patchNo));
+    ssize_t w4 = write(patch_fd, mx44->monomode,     sizeof(mx44->monomode));
+    ssize_t w5 = write(patch_fd, mx44->shruti,       sizeof(mx44->shruti));
+    ssize_t w6 = write(patch_fd, &mx44->temperament, sizeof(mx44->temperament));
+    int count = (int)(w1 + w2 + w3 + w4 + w5 + w6);
+    if (w1 < 0 || w2 < 0 || w3 < 0 || w4 < 0 || w5 < 0 || w6 < 0)
+        fprintf(stderr, "error during patch write: %s\n", strerror(errno));
+
+    if(count ==
+            (int)(sizeof(mx44->patch)
+                  + sizeof(mx44->tmpPatch)
+                  + sizeof(mx44->patchNo)
+                  + sizeof(mx44->monomode)
+                  + sizeof(mx44->shruti)
+                  + sizeof(mx44->temperament))) {
+        printf("patch data saved to %s\n", userpatch_name);
+    } else
+        fprintf(stderr, "error saving patch data :-|\n");
+
+    fprintf(stderr,"Thankyou for using Mx44!\n");
+    free(userpatch_name);
+    userpatch_name = NULL;
+    close(patch_fd);
+    patch_fd = -1;
 }
