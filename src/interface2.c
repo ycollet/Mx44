@@ -276,9 +276,9 @@ void set_widgets(Mx44patch *tmp_patch,int channel,int patchNumber) {
         bank  = (patchNumber & 0x03F)>>3;
         patch = patchNumber & 0x07;
 
-        gtk_combo_box_set_active((GtkComboBox*)bank_entry,bank);
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(bank_entry), (guint)bank);
 
-        gtk_combo_box_set_active((GtkComboBox*)patch_entry,patch);
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(patch_entry), (guint)patch);
 
         if(group)
             g_signal_emit_by_name(patch_group_2,"clicked");
@@ -419,7 +419,7 @@ void line(GtkWidget *table,int x,int y,int width,int height) {
     g_object_ref (line);
     g_object_set_data_full (G_OBJECT (ed.window), name, line,
                             (GDestroyNotify) g_object_unref);
-    gtk_widget_show (line);
+    gtk_widget_set_visible(line, TRUE);
     gtk_grid_attach (GTK_GRID (table), line, x, y, width, height);
 
 }
@@ -434,12 +434,12 @@ GtkWidget *label(GtkWidget *table,int x,int y,int width,char*text) {
     g_object_ref (label);
     g_object_set_data_full (G_OBJECT (table), text, label,
                             (GDestroyNotify) g_object_unref);
-    gtk_widget_show (label);
+    gtk_widget_set_visible(label, TRUE);
 
     gtk_grid_attach (GTK_GRID (table), label, x, y, width, 1);
     /*
     {
-      //gtk_widget_show (label);
+      //gtk_widget_set_visible(label, TRUE);
       GtkRequisition rq;
       gtk_widget_size_request ((GtkWidget *)label,
     		     &rq);
@@ -660,7 +660,7 @@ GtkWidget *scale(GtkWidget *table,int x,int y,int width,int height,
     g_object_ref (widget);
     g_object_set_data_full (G_OBJECT (ed.window),name, widget,
                             (GDestroyNotify) g_object_unref);
-    gtk_widget_show (widget);
+    gtk_widget_set_visible(widget, TRUE);
     gtk_grid_attach (GTK_GRID (table), widget, x, y, width, height);
     gtk_widget_set_hexpand(widget, TRUE);
     gtk_widget_set_vexpand(widget, TRUE);
@@ -672,7 +672,6 @@ GtkWidget *scale(GtkWidget *table,int x,int y,int width,int height,
 static
 void mk_envelope(GtkWidget *table,int x,int y,int op,char*name) {
     int h = 8;
-    int w = 0;
     int i;
     int index = 0;
     int size = 6;
@@ -762,7 +761,7 @@ void mk_patchbay(GtkWidget *table,int x,int y,int op,char*name) {
             gtk_grid_attach (GTK_GRID (table), line, x+x2+1, y+i-(i==0), 2, 2+i - (y+i-(i==0)));
             ed.pm[op][i>>1] = scale(table,x+x2,y+i,4,1,
                                     -100,100,op,MOD1,i>>1,pm_help[i>>1]);
-            gtk_widget_show (line);
+            gtk_widget_set_visible(line, TRUE);
 
         }
     }
@@ -778,7 +777,7 @@ GtkWidget* tab_label(GtkWidget *window,char *name) {
     g_object_ref (label);
     g_object_set_data_full (G_OBJECT (window), name_n(), label,
                             (GDestroyNotify) g_object_unref);
-    gtk_widget_show (label);
+    gtk_widget_set_visible(label, TRUE);
     return label;
 }
 
@@ -902,36 +901,20 @@ void on_patch_group_2_clicked (GtkCheckButton *button,
 
 
 static
-int on_bank_entry_changed (GtkComboBox *combo,
-                           void* user_data) {
-    /*
-    char* txt = gtk_editable_get_chars(editable,0,50);
-    if(*txt)
-      {
-        bank = txt[1] - 'A';
-        patch_changed();
-      }
-    */
-    bank = gtk_combo_box_get_active(combo);
+void on_bank_entry_changed (GtkDropDown *combo,
+                            GParamSpec *pspec,
+                            void* user_data) {
+    bank = (int)gtk_drop_down_get_selected(combo);
     patch_changed();
-    return 0;
 }
 
 
 static
-int on_patch_entry_changed (GtkComboBox *combo,
-                            void* user_data) {
-    /*
-    char* txt = gtk_editable_get_chars(editable,0,50);
-    if(*txt)
-      {
-        patch = txt[1] - '1';
-        patch_changed();
-      }
-    */
-    patch = gtk_combo_box_get_active(combo);
+void on_patch_entry_changed (GtkDropDown *combo,
+                             GParamSpec *pspec,
+                             void* user_data) {
+    patch = (int)gtk_drop_down_get_selected(combo);
     patch_changed();
-    return 0;
 }
 
 
@@ -1061,11 +1044,10 @@ void on_monobutton_toggled (GtkToggleButton *togglebutton,
 
 
 static
-int on_ch_combo( GtkComboBox *combo, void* user_data) {
-    midichannel = gtk_combo_box_get_active(combo);
-    set_widgets(mx44tmpPatch,midichannel,mx44patchNo[midichannel]);
+void on_ch_combo(GtkDropDown *combo, GParamSpec *pspec, void* user_data) {
+    midichannel = (int)gtk_drop_down_get_selected(combo);
+    set_widgets(mx44tmpPatch, midichannel, mx44patchNo[midichannel]);
     newpatch.number = mx44->patchNo[midichannel];
-    return 0;
 }
 
 
@@ -1091,8 +1073,8 @@ GtkWidget* create_window (int has_rc) {
     {
         GtkWidget *patch_table,*fx_table;
 
-        void *bank_combo;
-        void *patch_combo;
+        GtkWidget *bank_combo;
+        GtkWidget *patch_combo;
 
         GtkWidget *save_button;
 
@@ -1104,7 +1086,7 @@ GtkWidget* create_window (int has_rc) {
 
 
         g_object_ref (basetable);
-        gtk_widget_show(basetable);
+        gtk_widget_set_visible(basetable, TRUE);
 
         patch_table = gtk_grid_new();
         gtk_grid_set_row_homogeneous(GTK_GRID(patch_table), TRUE);
@@ -1112,7 +1094,7 @@ GtkWidget* create_window (int has_rc) {
         g_object_ref (patch_table);
         g_object_set_data_full (G_OBJECT (window1), "patch_table", patch_table,
                                 (GDestroyNotify) g_object_unref);
-        gtk_widget_show (patch_table);
+        gtk_widget_set_visible(patch_table, TRUE);
 
         gtk_grid_attach (GTK_GRID (basetable), patch_table, 0, 1, 3, 1);
 
@@ -1124,7 +1106,7 @@ GtkWidget* create_window (int has_rc) {
         g_object_ref (patch_group_1);
         g_object_set_data_full (G_OBJECT (window1), "patch_group_1", patch_group_1,
                                 (GDestroyNotify) g_object_unref);
-        gtk_widget_show (patch_group_1);
+        gtk_widget_set_visible(patch_group_1, TRUE);
 
         gtk_grid_attach (GTK_GRID (patch_table), patch_group_1, 1, 0, 2, 1);
 
@@ -1133,51 +1115,40 @@ GtkWidget* create_window (int has_rc) {
         g_object_ref (patch_group_2);
         g_object_set_data_full (G_OBJECT (window1), "patch_group_2", patch_group_2,
                                 (GDestroyNotify) g_object_unref);
-        gtk_widget_show (patch_group_2);
+        gtk_widget_set_visible(patch_group_2, TRUE);
         gtk_grid_attach (GTK_GRID (patch_table), patch_group_2, 3, 0, 2, 1);
 
         gtk_widget_set_tooltip_text (patch_group_2, "patch group 2");
 
-        bank_combo = gtk_combo_box_text_new ();
+        {
+            static const char *bank_strings[] = {
+                "A", "B", "C", "D", "E", "F", "G", "H", NULL
+            };
+            bank_combo = gtk_drop_down_new_from_strings(bank_strings);
+        }
         g_object_ref (bank_combo);
         g_object_set_data_full (G_OBJECT (window1), "bank_combo", bank_combo,
                                 (GDestroyNotify) g_object_unref);
         gtk_widget_set_tooltip_text (bank_combo, "bank selection");
-        gtk_widget_show (bank_combo);
         gtk_grid_attach (GTK_GRID (patch_table), bank_combo, 5, 0, 4, 1);
         gtk_widget_set_hexpand(bank_combo, TRUE);
-        //gtk_widget_set_usize (bank_combo, 45, 25);
-        //gtk_container_set_border_width (GTK_CONTAINER (bank_combo), 5);
         gtk_widget_set_focusable (bank_combo, TRUE);
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (bank_combo), "A");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (bank_combo), "B");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (bank_combo), "C");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (bank_combo), "D");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (bank_combo), "E");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (bank_combo), "F");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (bank_combo), "G");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (bank_combo), "H");
-        gtk_combo_box_set_active  (GTK_COMBO_BOX (bank_combo), 0);
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(bank_combo), 0);
 
         bank_entry = bank_combo;
 
-        patch_combo = gtk_combo_box_text_new ();
+        {
+            static const char *patch_strings[] = {
+                "1", "2", "3", "4", "5", "6", "7", "8", NULL
+            };
+            patch_combo = gtk_drop_down_new_from_strings(patch_strings);
+        }
         g_object_ref (patch_combo);
         g_object_set_data_full (G_OBJECT (window1), "patch_combo", patch_combo,
                                 (GDestroyNotify) g_object_unref);
-        gtk_widget_show (patch_combo);
         gtk_grid_attach (GTK_GRID (patch_table), patch_combo, 9, 0, 4, 1);
         gtk_widget_set_hexpand(patch_combo, TRUE);
-
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (patch_combo), "1");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (patch_combo), "2");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (patch_combo), "3");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (patch_combo), "4");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (patch_combo), "5");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (patch_combo), "6");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (patch_combo), "7");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (patch_combo), "8");
-        gtk_combo_box_set_active  (GTK_COMBO_BOX (patch_combo), 0);
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(patch_combo), 0);
 
         patch_entry = patch_combo;
 
@@ -1188,7 +1159,7 @@ GtkWidget* create_window (int has_rc) {
         g_object_ref (patchname);
         g_object_set_data_full (G_OBJECT (window1), "patchname", patchname,
                                 (GDestroyNotify) g_object_unref);
-        gtk_widget_show (patchname);
+        gtk_widget_set_visible(patchname, TRUE);
         gtk_grid_attach (GTK_GRID (patch_table), patchname, 13, 0, 14, 1);
         gtk_widget_set_hexpand(patchname, TRUE);
 
@@ -1196,7 +1167,7 @@ GtkWidget* create_window (int has_rc) {
         g_object_ref (save_button);
         g_object_set_data_full (G_OBJECT (window1), "save_button", save_button,
                                 (GDestroyNotify) g_object_unref);
-        gtk_widget_show (save_button);
+        gtk_widget_set_visible(save_button, TRUE);
         gtk_grid_attach (GTK_GRID (patch_table), save_button, 27, 0, 4, 1);
         gtk_widget_set_hexpand(save_button, TRUE);
         gtk_widget_set_tooltip_text (save_button,
@@ -1207,7 +1178,7 @@ GtkWidget* create_window (int has_rc) {
         g_object_ref (esc_save_button);
         g_object_set_data_full (G_OBJECT (window1), "esc_save_button", esc_save_button,
                                 (GDestroyNotify) g_object_unref);
-        gtk_widget_show (esc_save_button);
+        gtk_widget_set_visible(esc_save_button, TRUE);
         gtk_grid_attach (GTK_GRID (patch_table), esc_save_button, 31, 0, 3, 1);
         gtk_widget_set_tooltip_text (esc_save_button, "cancel save procedure");
 
@@ -1220,7 +1191,7 @@ GtkWidget* create_window (int has_rc) {
         gtk_grid_attach (GTK_GRID (patch_table), ed.common_oplabel, 36, 0, 3, 1);
         gtk_widget_set_hexpand(ed.common_oplabel, TRUE);
         gtk_widget_set_vexpand(ed.common_oplabel, TRUE);
-        gtk_widget_show(ed.common_oplabel);
+        gtk_widget_set_visible(ed.common_oplabel, TRUE);
 
 
         ed.common_spinbutton = gtk_spin_button_new (GTK_ADJUSTMENT (NULL), 1, 2);
@@ -1228,7 +1199,7 @@ GtkWidget* create_window (int has_rc) {
         gtk_spin_button_set_numeric ((GtkSpinButton*)ed.common_spinbutton,1 );
         gtk_entry_set_alignment ((GtkEntry*)ed.common_spinbutton,1 );
         gtk_widget_set_size_request (ed.common_spinbutton,50, -1);
-        gtk_widget_show (ed.common_spinbutton);
+        gtk_widget_set_visible(ed.common_spinbutton, TRUE);
         gtk_grid_attach (GTK_GRID (patch_table), ed.common_spinbutton, 39, 0, 5, 1);
 
 
@@ -1237,7 +1208,7 @@ GtkWidget* create_window (int has_rc) {
         gtk_widget_set_halign (ed.common_spinlabel, GTK_ALIGN_START);
         gtk_widget_set_size_request (ed.common_spinlabel,60, -1);
         gtk_grid_attach (GTK_GRID (patch_table), ed.common_spinlabel, 44, 0, 15, 1);
-        gtk_widget_show(ed.common_spinlabel);
+        gtk_widget_set_visible(ed.common_spinlabel, TRUE);
 
         // ----
 
@@ -1250,45 +1221,29 @@ GtkWidget* create_window (int has_rc) {
 
         // ----
 
-        ch_combo = gtk_combo_box_text_new ();
+        {
+            static const char *ch_strings[] = {
+                "Ch 1", "Ch 2", "Ch 3", "Ch 4", "Ch 5", "Ch 6", "Ch 7", "Ch 8",
+                "Ch 9", "Ch10", "Ch11", "Ch12", "Ch13", "Ch14", "Ch15", "Ch16", NULL
+            };
+            ch_combo = gtk_drop_down_new_from_strings(ch_strings);
+        }
         g_object_ref (ch_combo);
         g_object_set_data_full (G_OBJECT (window1), "ch_combo", ch_combo,
                                 (GDestroyNotify) g_object_unref);
-        //gtk_tooltips_set_tip (tooltips, ch_combo, "bank selection", NULL);
-        gtk_widget_show (ch_combo);
-
         gtk_grid_attach (GTK_GRID (patch_table), ch_combo, 59, 0, 6, 1);
-
-        //gtk_widget_set_usize (bank_combo, 45, 25);
-        //gtk_container_set_border_width (GTK_CONTAINER (ch_combo), 5);
         gtk_widget_set_focusable (ch_combo, TRUE);
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (ch_combo), "Ch 1");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (ch_combo), "Ch 2");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (ch_combo), "Ch 3");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (ch_combo), "Ch 4");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (ch_combo), "Ch 5");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (ch_combo), "Ch 6");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (ch_combo), "Ch 7");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (ch_combo), "Ch 8");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (ch_combo), "Ch 9");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (ch_combo), "Ch10");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (ch_combo), "Ch11");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (ch_combo), "Ch12");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (ch_combo), "Ch13");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (ch_combo), "Ch14");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (ch_combo), "Ch15");
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (ch_combo), "Ch16");
-        gtk_combo_box_set_active  (GTK_COMBO_BOX (ch_combo), 0);
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(ch_combo), 0);
 
 
-        g_signal_connect (ch_combo, "changed",
-                          G_CALLBACK (on_ch_combo),NULL);
+        g_signal_connect (ch_combo, "notify::selected",
+                          G_CALLBACK (on_ch_combo), NULL);
 
 
-        g_signal_connect (bank_combo, "changed",
+        g_signal_connect (bank_combo, "notify::selected",
                           G_CALLBACK (on_bank_entry_changed),
                           NULL);
-        g_signal_connect (patch_entry, "changed",
+        g_signal_connect (patch_entry, "notify::selected",
                           G_CALLBACK (on_patch_entry_changed),
                           NULL);
         g_signal_connect (save_button, "toggled",
@@ -1315,12 +1270,11 @@ GtkWidget* create_window (int has_rc) {
         {
             GtkWidget *widget;
             widget = gtk_frame_new(NULL);
-            gtk_frame_set_shadow_type( GTK_FRAME(widget), GTK_SHADOW_NONE);
             gtk_widget_set_margin_start(widget, 1);
             gtk_widget_set_margin_end(widget, 1);
             gtk_widget_set_margin_top(widget, 1);
             gtk_widget_set_margin_bottom(widget, 1);
-            gtk_widget_show(widget);
+            gtk_widget_set_visible(widget, TRUE);
 
             //gtk_container_set_border_width (GTK_CONTAINER (ed.table[ed.op]), 6);
 
@@ -1330,19 +1284,18 @@ GtkWidget* create_window (int has_rc) {
             g_object_ref (scale_table);
             g_object_set_data_full (G_OBJECT (window1), "scale_table", scale_table,
                                     (GDestroyNotify) g_object_unref);
-            gtk_widget_show (scale_table);
+            gtk_widget_set_visible(scale_table, TRUE);
             gtk_frame_set_child (GTK_FRAME (widget), scale_table);
 
 
             gtk_grid_attach (GTK_GRID (basetable), widget, 0, 3, 2, 1);
 
             widget = gtk_frame_new(NULL);
-            gtk_frame_set_shadow_type( GTK_FRAME(widget), GTK_SHADOW_NONE);
             gtk_widget_set_margin_start(widget, 2);
             gtk_widget_set_margin_end(widget, 2);
             gtk_widget_set_margin_top(widget, 2);
             gtk_widget_set_margin_bottom(widget, 2);
-            gtk_widget_show(widget);
+            gtk_widget_set_visible(widget, TRUE);
 
             //label(scale_table,0,0,9,"Temperament");
 
@@ -1354,7 +1307,7 @@ GtkWidget* create_window (int has_rc) {
             g_object_ref (fx_table);
             g_object_set_data_full (G_OBJECT (window1), "fx_table", fx_table,
                                     (GDestroyNotify) g_object_unref);
-            gtk_widget_show (fx_table);
+            gtk_widget_set_visible(fx_table, TRUE);
             gtk_widget_set_margin_start(fx_table, 1);
             gtk_widget_set_margin_end(fx_table, 1);
             gtk_widget_set_margin_top(fx_table, 1);
@@ -1405,7 +1358,7 @@ GtkWidget* create_window (int has_rc) {
                               G_CALLBACK (on_lfo_button_clicked),
                               NULL);
 
-            gtk_widget_show(widget);
+            gtk_widget_set_visible(widget, TRUE);
             gtk_grid_attach (GTK_GRID (fx_table), widget, 0, 10, 1, 1);
             gtk_widget_set_size_request (widget, CSZ, CSZ);
 
@@ -1424,7 +1377,7 @@ GtkWidget* create_window (int has_rc) {
             g_signal_connect (widget, "clicked",
                               G_CALLBACK (on_lfo_button_clicked),
                               NULL+1);
-            gtk_widget_show(widget);
+            gtk_widget_set_visible(widget, TRUE);
             gtk_grid_attach (GTK_GRID (fx_table), widget, 0, 11, 1, 1);
             gtk_widget_set_size_request (widget, CSZ, CSZ);
 
@@ -1468,7 +1421,7 @@ GtkWidget* create_window (int has_rc) {
                           G_CALLBACK (on_button_clicked),
                           (NULL+(WHEELBUTTON<<4))+ed.op);
         gtk_widget_set_tooltip_text (ed.wheelbutton[ed.op][0], "modulation source");
-        gtk_widget_show(ed.wheelbutton[ed.op][0]);
+        gtk_widget_set_visible(ed.wheelbutton[ed.op][0], TRUE);
         gtk_grid_attach (GTK_GRID (ed.table[ed.op]), ed.wheelbutton[ed.op][0], 12, 7, 1, 1);
         gtk_widget_set_size_request (ed.wheelbutton[ed.op][0], CSZ, CSZ);
 
@@ -1511,7 +1464,7 @@ GtkWidget* create_window (int has_rc) {
         ed.expressionbutton[ed.op] = gtk_check_button_new();
         g_object_ref(ed.expressionbutton[ed.op]);
         gtk_widget_set_tooltip_text (ed.expressionbutton[ed.op], "expression-pedal inversion");
-        gtk_widget_show(ed.expressionbutton[ed.op]);
+        gtk_widget_set_visible(ed.expressionbutton[ed.op], TRUE);
         g_object_set_data_full (G_OBJECT (window1), "expression", ed.expressionbutton[ed.op],
                                 (GDestroyNotify) g_object_unref);
         gtk_grid_attach (GTK_GRID (ed.table[ed.op]), ed.expressionbutton[ed.op], 13, 13, 1, 1);
@@ -1538,7 +1491,7 @@ GtkWidget* create_window (int has_rc) {
 
         g_signal_connect (ed.copybutton[ed.op], "clicked",
                           G_CALLBACK(on_copy_button_pressed), (void*)((long)ed.op<<4));
-        gtk_widget_show (ed.copybutton[ed.op]);
+        gtk_widget_set_visible(ed.copybutton[ed.op], TRUE);
 
 
         gtk_grid_attach (GTK_GRID (ed.table[ed.op]), ed.copybutton[ed.op], 10, 12, 1, 2);
@@ -1555,7 +1508,7 @@ GtkWidget* create_window (int has_rc) {
         */
         g_signal_connect (ed.pastebutton[ed.op], "clicked",
                           G_CALLBACK(on_paste_button_pressed), (void*)((long)ed.op<<4));
-        gtk_widget_show (ed.pastebutton[ed.op]);
+        gtk_widget_set_visible(ed.pastebutton[ed.op], TRUE);
 
         gtk_grid_attach (GTK_GRID (ed.table[ed.op]), ed.pastebutton[ed.op], 11, 12, 1, 2);
 
@@ -1586,7 +1539,7 @@ GtkWidget* create_window (int has_rc) {
                                         (GDestroyNotify) g_object_unref);
                 gtk_widget_set_tooltip_text (ed.od[ed.op][x], od_tips[x]);
                 gtk_widget_set_size_request (ed.od[ed.op][x], CSZ, CSZ);
-                gtk_widget_show (ed.od[ed.op][x]);
+                gtk_widget_set_visible(ed.od[ed.op][x], TRUE);
 
                 if(x <4)
                     gtk_grid_attach (GTK_GRID (ed.table[ed.op]), ed.od[ed.op][x], x+15, 0, 1, 1);
@@ -1603,7 +1556,7 @@ GtkWidget* create_window (int has_rc) {
             ed.wawebutton[ed.op] = gtk_check_button_new();
             g_object_ref(ed.wawebutton[ed.op]);
             gtk_widget_set_tooltip_text (ed.wawebutton[ed.op], "cross mod");
-            gtk_widget_show(ed.wawebutton[ed.op]);
+            gtk_widget_set_visible(ed.wawebutton[ed.op], TRUE);
             g_object_set_data_full (G_OBJECT (window1), "complex", ed.wawebutton[ed.op],
                                     (GDestroyNotify) g_object_unref);
             gtk_grid_attach (GTK_GRID (ed.table[ed.op]), ed.wawebutton[ed.op], 20, 0, 1, 1);
@@ -1617,7 +1570,7 @@ GtkWidget* create_window (int has_rc) {
             ed.lowpassbutton[ed.op] = gtk_check_button_new();
             g_object_ref(ed.lowpassbutton[ed.op]);
             gtk_widget_set_tooltip_text (ed.lowpassbutton[ed.op], "lowpass");
-            gtk_widget_show(ed.lowpassbutton[ed.op]);
+            gtk_widget_set_visible(ed.lowpassbutton[ed.op], TRUE);
             g_object_set_data_full (G_OBJECT (window1), "lowpass", ed.lowpassbutton[ed.op],
                                     (GDestroyNotify) g_object_unref);
             gtk_grid_attach (GTK_GRID (ed.table[ed.op]), ed.lowpassbutton[ed.op], 21, 0, 1, 1);
@@ -1631,7 +1584,7 @@ GtkWidget* create_window (int has_rc) {
             ed.waweshapebutton[ed.op] = gtk_check_button_new();
             g_object_ref(ed.waweshapebutton[ed.op]);
             gtk_widget_set_tooltip_text (ed.waweshapebutton[ed.op], "env wave shaping");
-            gtk_widget_show(ed.waweshapebutton[ed.op]);
+            gtk_widget_set_visible(ed.waweshapebutton[ed.op], TRUE);
 
             g_object_set_data_full (G_OBJECT (window1), "waweshape", ed.waweshapebutton[ed.op],
                                     (GDestroyNotify) g_object_unref);
@@ -1646,7 +1599,7 @@ GtkWidget* create_window (int has_rc) {
             ed.phasefollowkeybutton[ed.op] = gtk_check_button_new();
             g_object_ref(ed.phasefollowkeybutton[ed.op]);
             gtk_widget_set_tooltip_text (ed.phasefollowkeybutton[ed.op], "phase follow key");
-            gtk_widget_show(ed.phasefollowkeybutton[ed.op]);
+            gtk_widget_set_visible(ed.phasefollowkeybutton[ed.op], TRUE);
 
             g_object_set_data_full (G_OBJECT (window1), "complex", ed.phasefollowkeybutton[ed.op],
                                     (GDestroyNotify) g_object_unref);
@@ -1661,7 +1614,7 @@ GtkWidget* create_window (int has_rc) {
             ed.magicbutton[ed.op] = gtk_check_button_new();
             g_object_ref(ed.magicbutton[ed.op]);
             gtk_widget_set_tooltip_text (ed.magicbutton[ed.op], "internal detune");
-            gtk_widget_show(ed.magicbutton[ed.op]);
+            gtk_widget_set_visible(ed.magicbutton[ed.op], TRUE);
 
             g_object_set_data_full (G_OBJECT (window1), "magic", ed.magicbutton[ed.op],
                                     (GDestroyNotify) g_object_unref);
@@ -1731,19 +1684,18 @@ GtkWidget* create_window (int has_rc) {
         }
 
         /* Set the style of the frame */
-        gtk_frame_set_shadow_type( GTK_FRAME(frame), GTK_SHADOW_ETCHED_IN);
         gtk_widget_set_margin_start(frame, 1);
         gtk_widget_set_margin_end(frame, 1);
         gtk_widget_set_margin_top(frame, 1);
         gtk_widget_set_margin_bottom(frame, 1);
-        gtk_widget_show(frame);
+        gtk_widget_set_visible(frame, TRUE);
 
         gtk_widget_set_margin_start(ed.table[ed.op], 1);
         gtk_widget_set_margin_end(ed.table[ed.op], 1);
         gtk_widget_set_margin_top(ed.table[ed.op], 1);
         gtk_widget_set_margin_bottom(ed.table[ed.op], 1);
         gtk_frame_set_child (GTK_FRAME (frame), ed.table[ed.op]);
-        gtk_widget_show (ed.table[ed.op]);
+        gtk_widget_set_visible(ed.table[ed.op], TRUE);
 
     }
 
@@ -1764,7 +1716,7 @@ GtkWidget* create_window (int has_rc) {
                                     ed.temperament[t],
                                     (GDestroyNotify) g_object_unref);
             gtk_widget_set_tooltip_text (ed.temperament[t], temp_tips[t]);
-            gtk_widget_show (ed.temperament[t]);
+            gtk_widget_set_visible(ed.temperament[t], TRUE);
 
             if(t < 3)
                 gtk_grid_attach (GTK_GRID (scale_table), ed.temperament[t],
@@ -1806,7 +1758,7 @@ GtkWidget* create_window (int has_rc) {
             g_signal_connect (ed.shruti[t], "clicked",
                               G_CALLBACK (on_shruti_button_clicked),
                               NULL+t);
-            gtk_widget_show(ed.shruti[t]);
+            gtk_widget_set_visible(ed.shruti[t], TRUE);
 
             if(t < 6)
                 gtk_grid_attach (GTK_GRID (scale_table), ed.shruti[t],
@@ -1824,7 +1776,7 @@ GtkWidget* create_window (int has_rc) {
     }
 
     //set_widgets(mx44tmpPatch,midichannel,mx44patchNo[midichannel]);
-    gtk_widget_show(window1);
+    gtk_widget_set_visible(window1, TRUE);
 
     return NULL;
 }
