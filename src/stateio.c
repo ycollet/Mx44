@@ -128,19 +128,15 @@ void load_state(Mx44state * mx44,
         ++p;
     }
 
-    int count;
-
     if (fd > -1) {
-        ssize_t r1 = read(fd, mx44->patch,
-                          sizeof(mx44->patch)
-                          + sizeof(mx44->tmpPatch)
-                          + sizeof(mx44->patchNo)
-                          + sizeof(mx44->monomode)
-                          + sizeof(mx44->shruti));
-        ssize_t r2 = read(fd, &mx44->temperament, sizeof(mx44->temperament));
-        count = (int)(r1 + r2);
+        ssize_t r1 = read(fd, mx44->patch,    sizeof(mx44->patch));
+        ssize_t r2 = read(fd, mx44->tmpPatch, sizeof(mx44->tmpPatch));
+        ssize_t r3 = read(fd, mx44->patchNo,  sizeof(mx44->patchNo));
+        ssize_t r4 = read(fd, mx44->monomode, sizeof(mx44->monomode));
+        ssize_t r5 = read(fd, mx44->shruti,   sizeof(mx44->shruti));
+        ssize_t r6 = read(fd, &mx44->temperament, sizeof(mx44->temperament));
 
-        if (r1 > 0 && r2 > 0)
+        if (r1 > 0 && r2 > 0 && r3 > 0 && r4 > 0 && r5 > 0 && r6 > 0)
             printf("patch data loaded from: %s\n", pname);
         else
             fprintf(stderr, "Data error reading: %s: %s\n",

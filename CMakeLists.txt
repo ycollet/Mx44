@@ -35,6 +35,12 @@ target_include_directories(mx44 PRIVATE
     ${JACK_INCLUDE_DIRS}
 )
 
+target_link_directories(mx44 PRIVATE
+    ${GTK4_LIBRARY_DIRS}
+    ${ALSA_LIBRARY_DIRS}
+    ${JACK_LIBRARY_DIRS}
+)
+
 target_link_libraries(mx44
     ${GTK4_LIBRARIES}
     ${ALSA_LIBRARIES}
