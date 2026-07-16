@@ -136,7 +136,12 @@ void load_state(Mx44state * mx44,
         ssize_t r5 = read(fd, mx44->shruti,   sizeof(mx44->shruti));
         ssize_t r6 = read(fd, &mx44->temperament, sizeof(mx44->temperament));
 
-        if (r1 > 0 && r2 > 0 && r3 > 0 && r4 > 0 && r5 > 0 && r6 > 0)
+        if (r1 == (ssize_t)sizeof(mx44->patch) &&
+            r2 == (ssize_t)sizeof(mx44->tmpPatch) &&
+            r3 == (ssize_t)sizeof(mx44->patchNo) &&
+            r4 == (ssize_t)sizeof(mx44->monomode) &&
+            r5 == (ssize_t)sizeof(mx44->shruti) &&
+            r6 == (ssize_t)sizeof(mx44->temperament))
             printf("patch data loaded from: %s\n", pname);
         else
             fprintf(stderr, "Data error reading: %s: %s\n",
@@ -175,6 +180,10 @@ void load_state(Mx44state * mx44,
                 userpatch_name, strerror(errno));
 }
 
+
+const char* get_patch_filename(void) {
+    return userpatch_name;
+}
 
 void save_state(Mx44state * mx44) {
     puts("\n");

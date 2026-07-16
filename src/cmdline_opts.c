@@ -113,15 +113,18 @@ opts * get_cmdline_opts(int argc, char **argv) {
             }
             break;
 
-        case 'v':
-            options->voices = atoi(optarg);
-            if (options->voices < MINVOICES
-                    || options->voices > MAXVOICES) {
+        case 'v': {
+            char *endptr;
+            long v = strtol(optarg, &endptr, 10);
+            if (endptr == optarg || v < MINVOICES || v > MAXVOICES) {
                 fprintf(stderr, "ignoring %s=%s\n",
                         longopts[optind].name, optarg);
                 options->voices = VOICEPOOL;
+            } else {
+                options->voices = (int)v;
             }
             break;
+        }
 
         case 'c':
             options->console = 1;

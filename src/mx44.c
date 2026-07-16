@@ -141,11 +141,14 @@ static int mx44_jack_process (jack_nframes_t nframes, void *arg) {
         mx44_param_msg_t pmsg;
         while (jack_ringbuffer_read_space(mx44->param_rb) >= sizeof(pmsg)) {
             jack_ringbuffer_read(mx44->param_rb, (char *)&pmsg, sizeof(pmsg));
-            if (pmsg.size == 2)
+            if (pmsg.channel >= MIDICHANNELS) continue;
+            if (pmsg.size == 2) {
+                if (pmsg.offset + sizeof(int16_t) > sizeof(Mx44patch)) continue;
                 *(int16_t *)((char *)&mx44->tmpPatch[pmsg.channel] + pmsg.offset) = pmsg.value;
-            else if (pmsg.size == 1)
+            } else if (pmsg.size == 1) {
+                if (pmsg.offset + sizeof(uint8_t) > sizeof(Mx44patch)) continue;
                 *(uint8_t *)((char *)&mx44->tmpPatch[pmsg.channel] + pmsg.offset) = (uint8_t)pmsg.value;
-            else if (pmsg.size == 0 &&
+            } else if (pmsg.size == 0 &&
                      jack_ringbuffer_read_space(mx44->param_rb) >= sizeof(Mx44patch))
                 jack_ringbuffer_read(mx44->param_rb, (char *)&mx44->tmpPatch[pmsg.channel],
                                      sizeof(Mx44patch));
@@ -203,7 +206,7 @@ mx44_jack_init(Mx44state *mx44) {
 #ifdef HAVE_ALSA
     if (snd_seq_open(&mx44->seq_handle, "default", SND_SEQ_OPEN_INPUT, 0) < 0) {
         fprintf(stderr, "Error opening ALSA sequencer.\n");
-        //return NULL;
+        return 0;
     }
     snd_seq_set_client_name(mx44->seq_handle, client_name);
     int portid;
@@ -802,7 +805,7 @@ void env( Mx44voice *voice,
     time[5] = time_5;
 
 
-    time_6 += OPLOOP-1, time_6 ++;
+    time_6 |= OPLOOP-1, time_6 ++;
 
 
     env->release[op] = level_6 ;
@@ -999,7 +1002,7 @@ int bias(Mx44state * mx44,int op,int key,int velocity,Mx44patch *patch) {
 }
 
 void mx44_noteon(Mx44state * mx44,int channel,int key,int velocity) {
-    if (key > 127) return;  /* Finding 1: MIDI note out of range */
+    if (key < 0 || key > 127) return;
 
     static /*const*/ mmx_t off_60    = { .uq = 0x14d414d414d414d4ULL };
 
@@ -1180,7 +1183,7 @@ void mx44_noteon(Mx44state * mx44,int channel,int key,int velocity) {
     //printf ("clck: %d\n",(int)(rdtsc()-clck));
 }
 void mx44_noteoff(Mx44state * mx44,int channel,int key,int velocity) {
-    if (key > 127) return;  /* Finding 1: MIDI note out of range */
+    if (key < 0 || key > 127) return;
     Mx44voice *voice;
     channel&=CHANNELMASK;
     if(mx44->holdpedal[channel]) {
