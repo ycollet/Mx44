@@ -10,7 +10,10 @@ if(NOT CMAKE_INSTALL_PREFIX)
     set(CMAKE_INSTALL_PREFIX /usr/local)
 endif()
 
-set(DATADIR "${CMAKE_INSTALL_PREFIX}/share/Mx44/")
+# Default to the source data/ dir so the binary can run from the build tree.
+# Override for packaged/installed builds:
+#   cmake -DDATADIR=/usr/local/share/Mx44/ ..
+set(DATADIR "${CMAKE_SOURCE_DIR}/data/" CACHE PATH "Runtime data directory")
 
 add_executable(mx44
     src/interface2.c
