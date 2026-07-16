@@ -76,10 +76,15 @@ opts * get_cmdline_opts(int argc, char **argv) {
     /* initialize the options to zero! */
     memset(options, 0, sizeof(opts));
     options->voices = VOICEPOOL;
-    if (!getenv("DISPLAY")) {
+    /* DISPLAY is X11-specific; macOS (Quartz) and Wayland don't set it.
+     * Only force console mode on non-Mac platforms when neither X11 nor
+     * Wayland display is available. */
+#if !defined(__APPLE__)
+    if (!getenv("DISPLAY") && !getenv("WAYLAND_DISPLAY")) {
         fprintf(stderr,"no DISPLAY found, running in console mode.\n");
         options->console = 1;
     }
+#endif
 
     for (;;) {
         int c = getopt_long(argc, argv, shortopts, longopts, 0);
