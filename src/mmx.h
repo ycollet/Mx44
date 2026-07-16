@@ -24,8 +24,7 @@ typedef union {
     float           s[2];
 } mmx_t;
 
-static inline int16_t _mmx_sat16(int32_t v)
-{
+static inline int16_t _mmx_sat16(int32_t v) {
     return v > 32767 ? 32767 : (v < -32768 ? -32768 : (int16_t)v);
 }
 

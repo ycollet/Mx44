@@ -149,7 +149,7 @@ static int mx44_jack_process (jack_nframes_t nframes, void *arg) {
                 if (pmsg.offset + sizeof(uint8_t) > sizeof(Mx44patch)) continue;
                 *(uint8_t *)((char *)&mx44->tmpPatch[pmsg.channel] + pmsg.offset) = (uint8_t)pmsg.value;
             } else if (pmsg.size == 0 &&
-                     jack_ringbuffer_read_space(mx44->param_rb) >= sizeof(Mx44patch))
+                       jack_ringbuffer_read_space(mx44->param_rb) >= sizeof(Mx44patch))
                 jack_ringbuffer_read(mx44->param_rb, (char *)&mx44->tmpPatch[pmsg.channel],
                                      sizeof(Mx44patch));
         }
