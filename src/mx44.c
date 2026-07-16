@@ -44,6 +44,7 @@ jack_port_t *port_R;
 
 
 
+#ifdef HAVE_ALSA
 static void mx44_midi_in( Mx44state *mx44, snd_seq_t *seq_handle) {
     snd_seq_event_t *ev;
 
@@ -115,6 +116,7 @@ static void mx44_midi_in( Mx44state *mx44, snd_seq_t *seq_handle) {
     } while (snd_seq_event_input_pending(seq_handle, 0) > 0);
 
 }
+#endif /* HAVE_ALSA */
 
 static int mx44_jack_process (jack_nframes_t nframes, void *arg) {
     //
@@ -129,8 +131,10 @@ static int mx44_jack_process (jack_nframes_t nframes, void *arg) {
 
     Mx44state *mx44 = arg;
 
+#ifdef HAVE_ALSA
     if (poll(mx44->pfd, mx44->npfd, 0) > 0)
         mx44_midi_in( mx44, mx44->seq_handle);
+#endif
 
     /* Finding 4: drain UI→audio parameter ringbuffer */
     if (mx44->param_rb) {
@@ -196,6 +200,7 @@ mx44_jack_init(Mx44state *mx44) {
     const char *client_name = "Mx44.2";
 
 
+#ifdef HAVE_ALSA
     if (snd_seq_open(&mx44->seq_handle, "default", SND_SEQ_OPEN_INPUT, 0) < 0) {
         fprintf(stderr, "Error opening ALSA sequencer.\n");
         //return NULL;
@@ -222,6 +227,7 @@ mx44_jack_init(Mx44state *mx44) {
         return 0;
     }
     snd_seq_poll_descriptors(mx44->seq_handle, mx44->pfd, mx44->npfd, POLLIN);
+#endif /* HAVE_ALSA */
 
 
     //

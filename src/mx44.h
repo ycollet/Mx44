@@ -22,7 +22,9 @@
 #define MX44_H
 
 #include "mmx.h"
+#ifdef HAVE_ALSA
 #include <alsa/asoundlib.h>
+#endif
 #include <jack/ringbuffer.h>
 
 /* Thread-safe parameter message: UI thread → JACK audio thread (Finding 4) */
@@ -274,9 +276,11 @@ typedef struct { // Mx44state
 
 
     unsigned char clst[MIDICHANNELS]; // GS celeste/detune
-    snd_seq_t *seq_handle;                 ////
-    struct pollfd *pfd;                    ////
-    int npfd;                              ////
+#ifdef HAVE_ALSA
+    snd_seq_t *seq_handle;
+    struct pollfd *pfd;
+    int npfd;
+#endif
 
 
     int lfo_env_state[MIDICHANNELS];

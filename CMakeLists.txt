@@ -3,7 +3,7 @@ project(mx44 C)
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GTK4 REQUIRED gtk4)
-pkg_check_modules(ALSA REQUIRED alsa)
+pkg_check_modules(ALSA alsa)          # optional — not available on macOS
 pkg_check_modules(JACK REQUIRED jack)
 
 if(NOT CMAKE_INSTALL_PREFIX)
@@ -29,22 +29,26 @@ target_compile_options(mx44 PRIVATE
 target_link_options(mx44 PRIVATE -pie)
 target_compile_definitions(mx44 PRIVATE DATADIR="${DATADIR}" _REENTRANT)
 
+if(ALSA_FOUND)
+    target_compile_definitions(mx44 PRIVATE HAVE_ALSA)
+endif()
+
 target_include_directories(mx44 PRIVATE
     ${GTK4_INCLUDE_DIRS}
-    ${ALSA_INCLUDE_DIRS}
     ${JACK_INCLUDE_DIRS}
+    $<$<BOOL:${ALSA_FOUND}>:${ALSA_INCLUDE_DIRS}>
 )
 
 target_link_directories(mx44 PRIVATE
     ${GTK4_LIBRARY_DIRS}
-    ${ALSA_LIBRARY_DIRS}
     ${JACK_LIBRARY_DIRS}
+    $<$<BOOL:${ALSA_FOUND}>:${ALSA_LIBRARY_DIRS}>
 )
 
 target_link_libraries(mx44
     ${GTK4_LIBRARIES}
-    ${ALSA_LIBRARIES}
     ${JACK_LIBRARIES}
+    $<$<BOOL:${ALSA_FOUND}>:${ALSA_LIBRARIES}>
     m
 )
 
