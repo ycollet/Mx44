@@ -1785,7 +1785,6 @@ GtkWidget* create_window (int has_rc) {
 }
 
 
-int
 static void
 on_app_activate (GtkApplication *app, gpointer user_data) {
     (void)user_data;
@@ -1807,6 +1806,7 @@ on_app_activate (GtkApplication *app, gpointer user_data) {
     gtk_window_present (GTK_WINDOW (ed.window));
 }
 
+int
 main_interface (int argc, char *argv[]) {
     mx44patch =   mx44->patch;
     mx44patchNo = mx44->patchNo;
