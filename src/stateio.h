@@ -8,5 +8,6 @@ void load_state(Mx44state* mx44,
                 const char* save_to);
 
 void save_state(Mx44state* mx44);
+const char* get_patch_filename(void);
 
 #endif /* _STATEIO_H_ */

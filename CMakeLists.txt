@@ -32,6 +32,12 @@ target_compile_options(mx44 PRIVATE
 target_link_options(mx44 PRIVATE -pie)
 target_compile_definitions(mx44 PRIVATE DATADIR="${DATADIR}" _REENTRANT)
 
+option(GUI_ONLY "Build without JACK (GUI testing only)" OFF)
+if(GUI_ONLY)
+    target_compile_definitions(mx44 PRIVATE GUI_ONLY)
+    message(STATUS "GUI_ONLY mode: JACK audio disabled")
+endif()
+
 if(ALSA_FOUND)
     target_compile_definitions(mx44 PRIVATE HAVE_ALSA)
 endif()
