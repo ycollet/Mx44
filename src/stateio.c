@@ -198,20 +198,21 @@ void save_state(Mx44state * mx44) {
     ssize_t w4 = write(patch_fd, mx44->monomode,     sizeof(mx44->monomode));
     ssize_t w5 = write(patch_fd, mx44->shruti,       sizeof(mx44->shruti));
     ssize_t w6 = write(patch_fd, &mx44->temperament, sizeof(mx44->temperament));
-    int count = (int)(w1 + w2 + w3 + w4 + w5 + w6);
-    if (w1 < 0 || w2 < 0 || w3 < 0 || w4 < 0 || w5 < 0 || w6 < 0)
+    if (w1 < 0 || w2 < 0 || w3 < 0 || w4 < 0 || w5 < 0 || w6 < 0) {
         fprintf(stderr, "error during patch write: %s\n", strerror(errno));
-
-    if(count ==
-            (int)(sizeof(mx44->patch)
-                  + sizeof(mx44->tmpPatch)
-                  + sizeof(mx44->patchNo)
-                  + sizeof(mx44->monomode)
-                  + sizeof(mx44->shruti)
-                  + sizeof(mx44->temperament))) {
-        printf("patch data saved to %s\n", userpatch_name);
-    } else
-        fprintf(stderr, "error saving patch data :-|\n");
+    } else {
+        size_t count = (size_t)w1 + (size_t)w2 + (size_t)w3
+                     + (size_t)w4 + (size_t)w5 + (size_t)w6;
+        if (count == sizeof(mx44->patch)
+                   + sizeof(mx44->tmpPatch)
+                   + sizeof(mx44->patchNo)
+                   + sizeof(mx44->monomode)
+                   + sizeof(mx44->shruti)
+                   + sizeof(mx44->temperament))
+            printf("patch data saved to %s\n", userpatch_name);
+        else
+            fprintf(stderr, "error saving patch data :-|\n");
+    }
 
     fprintf(stderr,"Thankyou for using Mx44!\n");
     free(userpatch_name);

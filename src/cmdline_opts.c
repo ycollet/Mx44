@@ -95,9 +95,8 @@ opts * get_cmdline_opts(int argc, char **argv) {
         switch(c) {
         case 'l':
             if (!(options->load_from = strdup(optarg))) {
-                fprintf(stderr, "out of memory processing %s=%s\n"
-                                "aborting command line processing!",
-                        longopts[optind].name, optarg);
+                fprintf(stderr, "out of memory processing load-from=%s\n"
+                                "aborting command line processing!", optarg);
                 free(options);
                 return 0;
             }
@@ -105,9 +104,8 @@ opts * get_cmdline_opts(int argc, char **argv) {
 
         case 's':
             if (!(options->save_to = strdup(optarg))) {
-                fprintf(stderr, "out of memory processing %s=%s\n"
-                                "aborting command line processing!",
-                        longopts[optind].name, optarg);
+                fprintf(stderr, "out of memory processing save-to=%s\n"
+                                "aborting command line processing!", optarg);
                 free(options);
                 return 0;
             }

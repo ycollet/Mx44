@@ -173,12 +173,12 @@ static int mx44_jack_process (jack_nframes_t nframes, void *arg) {
 
 
         ftmp = mx44buf[current++];
-        *right = ldexpf(ftmp,-16);
-        ++right;
-
-        ftmp = mx44buf[current++];
         *left = ldexpf(ftmp,-16);
         ++left;
+
+        ftmp = mx44buf[current++];
+        *right = ldexpf(ftmp,-16);
+        ++right;
 
 
         ++n;
@@ -436,6 +436,12 @@ void mx44_dispose(Mx44state * mx44) {
     if(mx44) {
         if(mx44->voices)
             free(mx44->voices);
+#ifdef HAVE_ALSA
+        if(mx44->pfd)
+            free(mx44->pfd);
+#endif
+        if(mx44->param_rb)
+            jack_ringbuffer_free(mx44->param_rb);
         free(mx44);
     }
 }
@@ -711,13 +717,17 @@ void w( Mx44state * mx44, Mx44voice *voice, int dst_op, int key, int harmonic, i
 }
 */
 
+static inline unsigned char mx44_temperament(const Mx44state *mx44) {
+    return mx44->temperament < 8 ? mx44->temperament : 0;
+}
+
 inline static
 void w( Mx44state * mx44, Mx44voice *voice, int dst_op, int key, int harmonic, int detune) {
     detune = (mx44->clst[voice->channel] *detune)>>7;
     detune = (((FIXMUL(detune,detune)*detune)) + (detune<<5))<<1;
 
     {
-        unsigned char t = mx44->temperament < 8 ? mx44->temperament : 0;  /* Finding 3 */
+        unsigned char t = mx44_temperament(mx44);
         if(t != 3)
             key = mx44->keyTable[t][key];
         else {
@@ -866,7 +876,7 @@ void mix(Mx44state * mx44,Mx44voice *voice,int op,int volume,int balance,int key
     int left,right,b;
     volume = (FIXMUL(volume,volume)+volume)>>1;
     {
-        unsigned char _t = mx44->temperament < 8 ? mx44->temperament : 0;  /* Finding 3 */
+        unsigned char _t = mx44_temperament(mx44);
         left = right = volume = FIXMUL(volume,(mx44->keyTable[_t][76-(key>>2)]>>6));
     }
 
@@ -1023,6 +1033,7 @@ void mx44_noteon(Mx44state * mx44,int channel,int key,int velocity) {
         mx44_noteoff(mx44,channel,key,0);
 
     voice = assign(mx44);
+    if (!voice) return;
 
     next = voice->next;
     previous = voice->previous;
@@ -1040,7 +1051,7 @@ void mx44_noteon(Mx44state * mx44,int channel,int key,int velocity) {
 
     //voice->delay_time = ((double)patch->mod_delay/mx44->keyTable[key])*5000;
     {
-        unsigned char _t = mx44->temperament < 8 ? mx44->temperament : 0;  /* Finding 3 */
+        unsigned char _t = mx44_temperament(mx44);
         voice->delay_time = ((double)patch->mod_delay/mx44->keyTable[_t][key])*5000;
     }
 

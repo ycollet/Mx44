@@ -32,6 +32,7 @@
 #endif
 
 #include "mx44.h"
+#include "stateio.h"
 #include <math.h>
 // hint_t groups
 #define MISC 0
@@ -145,11 +146,11 @@ static GtkAdjustment    *midichannel_spinner_adj = 0;
 static GtkAdjustment    *spin_adj = 0;
 static GtkToggleButton  *savebutton = 0;
 
-volatile struct {
-    Mx44patch *tmp;
-    int channel ;
-    int number;
-} newpatch = { 0, 0, 0 };
+static struct {
+    _Atomic(Mx44patch *) tmp;  /* written by JACK thread, read by GTK thread */
+    _Atomic int channel;       /* written by JACK thread, read by GTK thread */
+    int number;                /* GTK thread only */
+} newpatch;
 
 
 typedef struct _hint {
@@ -432,7 +433,6 @@ static
 GtkWidget *label(GtkWidget *table,int x,int y,int width,char*text) {
     //text= "";
     GtkWidget *label = gtk_label_new (text);
-    name_n();
     gtk_widget_set_name (label, text);
     g_object_ref (label);
     g_object_set_data_full (G_OBJECT (table), text, label,
@@ -668,6 +668,11 @@ GtkWidget *scale(GtkWidget *table,int x,int y,int width,int height,
     gtk_widget_set_hexpand(widget, TRUE);
     gtk_widget_set_vexpand(widget, TRUE);
     gtk_scale_set_draw_value (GTK_SCALE (widget), FALSE);
+    gtk_scale_set_has_origin (GTK_SCALE (widget), FALSE);
+    if (min < 0.0f && max > 0.0f) {
+        GtkPositionType pos = (width > height) ? GTK_POS_BOTTOM : GTK_POS_RIGHT;
+        gtk_scale_add_mark (GTK_SCALE (widget), 0.0, pos, NULL);
+    }
     return widget;
 }
 
@@ -744,8 +749,6 @@ void mk_patchbay(GtkWidget *table,int x,int y,int op,char*name) {
                     };
     for(i = 0; i<8; ++i) {
         int x2=0;
-        char*name;
-        GtkWidget *line = gtk_separator_new (GTK_ORIENTATION_VERTICAL);
 
         if(i&2) {
             x2 = 2;
@@ -755,17 +758,8 @@ void mk_patchbay(GtkWidget *table,int x,int y,int op,char*name) {
             ed.am[op][i>>1] = scale(table,x+x2,y+i,4,1,
                                     -100,100,op,MOD2,i>>1,am_help[i>>1]);
         } else {
-            name = name_n();
-            gtk_widget_set_name (line, name);
-            g_object_ref (line);
-            g_object_set_data_full (G_OBJECT (ed.window), name, line,
-                                    (GDestroyNotify) g_object_unref);
-
-            gtk_grid_attach (GTK_GRID (table), line, x+x2+1, y+i-(i==0), 2, 2+(i==0));
             ed.pm[op][i>>1] = scale(table,x+x2,y+i,4,1,
                                     -100,100,op,MOD1,i>>1,pm_help[i>>1]);
-            gtk_widget_set_visible(line, TRUE);
-
         }
     }
     label(table,x,y+2,3," fm");
@@ -800,7 +794,7 @@ void on_od_clicked (GtkButton *button,
 static
 void on_temperament_clicked (GtkButton *button,
                              void*  user_data) {
-    int value = user_data - NULL;
+    int value = (intptr_t)user_data;
     mx44->temperament = value;
 //  printf("temperament: %d\n",value);
 }
@@ -809,7 +803,7 @@ void on_temperament_clicked (GtkButton *button,
 static
 void on_shruti_button_clicked (GtkCheckButton *button,
                                void*  user_data) {
-    int data = user_data - NULL;
+    int data = (intptr_t)user_data;
     int tmp = 0;
     //  printf("%d\n",data);
     if(gtk_check_button_get_active(GTK_CHECK_BUTTON(ed.shruti[data])))
@@ -1061,6 +1055,137 @@ GtkWidget* create_window (int has_rc) {
 
     ed.window = gtk_window_new ();
 
+    /* Compact CSS: GTK4 Adwaita has larger minimum sizes than GTK2.
+     * Reduce scale/checkbutton/button sizes to restore GTK2 proportions.
+     * Unchecked indicators are made transparent so they don't show as gray
+     * squares; only checked/active buttons show a filled indicator. */
+    {
+        static const char compact_css[] =
+            /* ── Trough ────────────────────────────────────────────────────────
+             * GTK4 Adwaita uses alpha(currentColor,0.15) for the trough and a
+             * gradient background-image for the highlight — both near-white or
+             * accented.  GTK2 had a thin (~4 px), uniform medium-gray trough.
+             * background-image:none is essential to kill the Adwaita gradient. */
+            "scale trough { min-height:2px; min-width:2px;"
+            "  background-color:#c0c0c0; background-image:none;"
+            "  border-radius:1px; border:none; outline:none; }"
+            /* Lock trough size on hover — Adwaita can increase min-height on :hover */
+            "scale trough:hover         { min-height:2px; min-width:2px;"
+            "  background-color:#c0c0c0; background-image:none; }"
+            "scale.vertical trough:hover { min-height:2px; min-width:2px;"
+            "  background-color:#c0c0c0; background-image:none; }"
+            /* Suppress both 'highlight' (GTK ≥ 4.8 Adwaita) and 'fill'
+             * (older builds) sub-nodes so no accent stripe shows. */
+            "scale trough highlight { background-color:#c0c0c0;"
+            "  background-image:none; border-radius:2px; }"
+            "scale trough fill      { background-color:#c0c0c0;"
+            "  background-image:none; border-radius:2px; }"
+            "scale.vertical trough highlight { background-color:#c0c0c0;"
+            "  background-image:none; }"
+            "scale.vertical trough fill      { background-color:#c0c0c0;"
+            "  background-image:none; }"
+            /* ── Slider thumb ───────────────────────────────────────────────────
+             * Plain gray circle matching GTK2.  border-color is set on every
+             * pseudo-class so Adwaita's accent-color border never shows through. */
+            "scale slider { min-height:14px; min-width:14px; margin:-6px;"
+            "  background-color:#f0f0f0; background-image:none;"
+            "  border:1px solid #909090; border-radius:50%; box-shadow:none; }"
+            "scale slider:hover  { min-height:14px; min-width:14px; margin:-6px;"
+            "  background-color:#ffffff; background-image:none;"
+            "  border:1px solid #707070; box-shadow:none; }"
+            "scale slider:active { min-height:14px; min-width:14px; margin:-6px;"
+            "  background-color:#d8d8d8; background-image:none;"
+            "  border:1px solid #606060; box-shadow:none; }"
+            /* Kill focus-ring on the slider and on the scale track itself. */
+            "scale slider:focus { border:1px solid #909090;"
+            "  box-shadow:none; outline:none; }"
+            "scale:focus slider  { border:1px solid #909090;"
+            "  box-shadow:none; outline:none; }"
+            "scale         { padding:0px; outline:none; }"
+            "scale:hover   { padding:0px; outline:none; }"
+            "scale:focus        { padding:0px; outline:none; }"
+            "scale:focus-within { padding:0px; outline:none; }"
+            /* ── Checkbuttons ──────────────────────────────────────────────── */
+            "checkbutton check { min-width:10px; min-height:10px; border-radius:2px; }"
+            "checkbutton:not(:checked) check { background-color:transparent; }"
+            "checkbutton:hover  check { min-width:10px; min-height:10px; }"
+            "checkbutton:active check { min-width:10px; min-height:10px; }"
+            "checkbutton.radio check { border-radius:50%; }"
+            "checkbutton               { padding:0px; min-height:0px; min-width:0px; }"
+            "checkbutton:hover         { padding:0px; min-height:0px; min-width:0px; }"
+            "checkbutton:active        { padding:0px; min-height:0px; min-width:0px; }"
+            "checkbutton:focus         { padding:0px; min-height:0px; min-width:0px; outline:none; }"
+            "checkbutton:focus-visible { padding:0px; min-height:0px; min-width:0px; outline:none; }"
+            /* ── Buttons — lock sizes in all states to prevent layout shifts ── */
+            "button               { padding:1px 3px; min-height:0px; min-width:0px; }"
+            "button:hover         { padding:1px 3px; min-height:0px; min-width:0px; }"
+            "button:active        { padding:1px 3px; min-height:0px; min-width:0px; }"
+            "button:focus         { padding:1px 3px; min-height:0px; min-width:0px; }"
+            "button:focus-visible { padding:1px 3px; min-height:0px; min-width:0px; outline:none; }"
+            /* ── Spinbutton ───────────────────────────────────────────────── */
+            "spinbutton              { padding:1px; min-height:0px; }"
+            "spinbutton:hover        { padding:1px; min-height:0px; }"
+            "spinbutton:focus        { padding:1px; min-height:0px; }"
+            "spinbutton:focus-within { padding:1px; min-height:0px; }"
+            "spinbutton > text              { padding:0px; min-height:0px; }"
+            "spinbutton > text:focus        { padding:0px; min-height:0px; }"
+            "spinbutton > text:focus-within { padding:0px; min-height:0px; }"
+            "spinbutton button              { min-width:12px; padding:0px 2px; min-height:0px; }"
+            "spinbutton button:hover        { min-width:12px; padding:0px 2px; min-height:0px; }"
+            "spinbutton button:active       { min-width:12px; padding:0px 2px; min-height:0px; }"
+            "spinbutton button:focus        { min-width:12px; padding:0px 2px; min-height:0px; }"
+            "spinbutton button:focus-visible{ min-width:12px; padding:0px 2px; min-height:0px; }"
+            /* ── Entry / Dropdown ─────────────────────────────────────────── */
+            "entry              { min-height:0px; }"
+            "entry:focus        { min-height:0px; }"
+            "entry:hover        { min-height:0px; }"
+            "entry:focus-within { min-height:0px; }"
+            "dropdown              { min-height:0px; }"
+            "dropdown:hover        { min-height:0px; }"
+            "dropdown:focus        { min-height:0px; }"
+            "dropdown:focus-within { min-height:0px; }"
+            "dropdown > button              { padding:1px 4px; min-height:0px; }"
+            "dropdown > button:hover        { padding:1px 4px; min-height:0px; }"
+            "dropdown > button:active       { padding:1px 4px; min-height:0px; }"
+            "dropdown > button:focus        { padding:1px 4px; min-height:0px; }"
+            "dropdown > button:focus-visible{ padding:1px 4px; min-height:0px; }"
+            /* In homogeneous grids GtkSeparator fills its entire allocated cell
+             * with background-color, producing a gray patch. Replace the fill
+             * with a 1 px border so only the line itself is visible. */
+            "separator.horizontal { background-color:transparent; min-height:0px;"
+            "  border-top:1px solid rgba(0,0,0,0.2); padding:0px; }"
+            "separator.vertical   { background-color:transparent; min-width:0px;"
+            "  border-left:1px solid rgba(0,0,0,0.2); padding:0px; }"
+            /* ── Frame borders — prevent hover from changing border thickness ── */
+            "frame > border       { padding:0px; }"
+            "frame > border:hover { padding:0px; }"
+            /* ── Boxes — prevent hover from adding padding (e.g. ch_box) ─────── */
+            "box       { padding:0px; }"
+            "box:hover { padding:0px; }"
+            /* Center-reference tick marks on bipolar sliders */
+            "scale marks indicator { background-color:#808080;"
+            "  background-image:none; border-radius:0; }"
+            "scale.vertical marks.left indicator,"
+            "scale.vertical marks.right indicator"
+            "  { min-height:1px; min-width:6px; }"
+            "scale.horizontal marks.top indicator,"
+            "scale.horizontal marks.bottom indicator"
+            "  { min-height:6px; min-width:1px; }";
+        GtkCssProvider *css = gtk_css_provider_new();
+#if GTK_CHECK_VERSION(4, 12, 0)
+        gtk_css_provider_load_from_string(css, compact_css);
+#else
+        G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+        gtk_css_provider_load_from_data(css, compact_css, -1);
+        G_GNUC_END_IGNORE_DEPRECATIONS
+#endif
+        gtk_style_context_add_provider_for_display(
+            gdk_display_get_default(),
+            GTK_STYLE_PROVIDER(css),
+            GTK_STYLE_PROVIDER_PRIORITY_USER);
+        g_object_unref(css);
+    }
+
     char *name = name_n();
 
     gtk_widget_set_margin_start(ed.window, 1);
@@ -1099,7 +1224,7 @@ GtkWidget* create_window (int has_rc) {
                                 (GDestroyNotify) g_object_unref);
         gtk_widget_set_visible(patch_table, TRUE);
 
-        gtk_grid_attach (GTK_GRID (basetable), patch_table, 0, 1, 3, 1);
+        gtk_grid_attach (GTK_GRID (basetable), patch_table, 0, 1, 2, 1);
 
 
         patch_group_1 = gtk_check_button_new();
@@ -1163,6 +1288,7 @@ GtkWidget* create_window (int has_rc) {
         g_object_set_data_full (G_OBJECT (window1), "patchname", patchname,
                                 (GDestroyNotify) g_object_unref);
         gtk_widget_set_visible(patchname, TRUE);
+        gtk_widget_set_tooltip_text(patchname, get_patch_filename());
         gtk_grid_attach (GTK_GRID (patch_table), patchname, 13, 0, 14, 1);
         gtk_widget_set_hexpand(patchname, TRUE);
 
@@ -1201,15 +1327,20 @@ GtkWidget* create_window (int has_rc) {
         g_object_ref(ed.common_spinbutton);
         gtk_spin_button_set_numeric ((GtkSpinButton*)ed.common_spinbutton,1 );
         gtk_editable_set_alignment (GTK_EDITABLE(ed.common_spinbutton), 1.0f);
-        gtk_widget_set_size_request (ed.common_spinbutton,50, -1);
+        gtk_widget_set_size_request (ed.common_spinbutton,80, -1);
+        g_object_set(G_OBJECT(ed.common_spinbutton), "width-chars", 9, NULL);
         gtk_widget_set_visible(ed.common_spinbutton, TRUE);
         gtk_grid_attach (GTK_GRID (patch_table), ed.common_spinbutton, 39, 0, 5, 1);
 
 
         ed.common_spinlabel = tab_label(ed.window, "  (C) Jens M Andreasen, 2009");
-        gtk_label_set_justify (GTK_LABEL (ed.common_spinlabel), GTK_JUSTIFY_LEFT);
+        gtk_label_set_xalign (GTK_LABEL (ed.common_spinlabel), 0.0);
         gtk_widget_set_halign (ed.common_spinlabel, GTK_ALIGN_START);
-        gtk_widget_set_size_request (ed.common_spinlabel,60, -1);
+        gtk_label_set_single_line_mode (GTK_LABEL (ed.common_spinlabel), TRUE);
+        gtk_label_set_ellipsize (GTK_LABEL (ed.common_spinlabel), PANGO_ELLIPSIZE_END);
+        gtk_widget_set_hexpand (ed.common_spinlabel, FALSE);
+        gtk_widget_set_overflow (ed.common_spinlabel, GTK_OVERFLOW_HIDDEN);
+        /* cols 44-58: after spinbutton, within the main area (patch_table no longer spans fx_frame col) */
         gtk_grid_attach (GTK_GRID (patch_table), ed.common_spinlabel, 44, 0, 15, 1);
         gtk_widget_set_visible(ed.common_spinlabel, TRUE);
 
@@ -1234,8 +1365,9 @@ GtkWidget* create_window (int has_rc) {
         g_object_ref (ch_combo);
         g_object_set_data_full (G_OBJECT (window1), "ch_combo", ch_combo,
                                 (GDestroyNotify) g_object_unref);
-        gtk_grid_attach (GTK_GRID (patch_table), ch_combo, 59, 0, 6, 1);
         gtk_widget_set_focusable (ch_combo, TRUE);
+        gtk_widget_set_visible (ch_combo, TRUE);
+        gtk_widget_set_hexpand (ch_combo, TRUE);
         gtk_drop_down_set_selected(GTK_DROP_DOWN(ch_combo), 0);
 
 
@@ -1311,44 +1443,52 @@ GtkWidget* create_window (int has_rc) {
             g_object_set_data_full (G_OBJECT (window1), "fx_table", fx_table,
                                     (GDestroyNotify) g_object_unref);
             gtk_widget_set_visible(fx_table, TRUE);
-            gtk_widget_set_margin_start(fx_table, 1);
-            gtk_widget_set_margin_end(fx_table, 1);
-            gtk_widget_set_margin_top(fx_table, 1);
-            gtk_widget_set_margin_bottom(fx_table, 1);
+            gtk_widget_set_margin_start(fx_table, 6);
+            gtk_widget_set_margin_end(fx_table, 6);
+            gtk_widget_set_margin_top(fx_table, 6);
+            gtk_widget_set_margin_bottom(fx_table, 6);
+            gtk_widget_set_size_request(fx_table, 130, -1);
             gtk_frame_set_child (GTK_FRAME (widget), fx_table);
 
             gtk_grid_attach (GTK_GRID (basetable), widget, 2, 0, 1, 3);
 
+            /* Ch selector: wrap in a stretch box so the box height is driven by
+             * the fx_frame row allocation, not by ch_combo's hover-state size. */
             {
-                int i;
-                for (i=0; i < 7; ++i)
-                    line(fx_table,1,1+i,3,1);
+                GtkWidget *ch_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+                gtk_widget_set_hexpand(ch_box, TRUE);
+                gtk_widget_set_vexpand(ch_box, TRUE);
+                gtk_widget_set_halign(ch_box, GTK_ALIGN_FILL);
+                gtk_widget_set_valign(ch_box, GTK_ALIGN_FILL);
+                gtk_widget_set_halign(ch_combo, GTK_ALIGN_FILL);
+                gtk_widget_set_valign(ch_combo, GTK_ALIGN_CENTER);
+                gtk_widget_set_vexpand(ch_combo, FALSE);
+                gtk_box_append(GTK_BOX(ch_box), ch_combo);
+                gtk_grid_attach(GTK_GRID(basetable), ch_box, 2, 1, 1, 1);
             }
 
-            //label(fx_table,0,10,5,"LFO");
+            {
+                int i;
+                for (i=0; i < 3; ++i)
+                    line(fx_table,1,0+i,3,1);
+            }
 
+            /* rate and amount sliders (rows 3-4, height=2) */
             ed.lfo[0] = scale(fx_table,
-                              1,12,1,4,
+                              1,3,1,2,
                               0,100,-1,LFO,0,"  LFO rate 1");
             ed.lfo[1] = scale(fx_table,
-                              2,12,1,4,
+                              2,3,1,2,
                               0,100,-1,LFO,1,"  LFO rate 2");
             ed.lfo[2] = scale(fx_table,
-                              4,10,1,4,
+                              4,3,1,2,
                               0,100,-1,LFO,2,"  LFO amount 1");
             ed.lfo[3] = scale(fx_table,
-                              5,9,1,4,
+                              5,3,1,2,
                               0,100,-1,LFO,3,"  LFO amount 2");
-            ed.lfo[4] = scale(fx_table,
-                              0,9,5,1,
-                              0,100,-1,LFO,4,"  LFO time 1");
-            ed.lfo[5] = scale(fx_table,
-                              1,8,5,1,
-                              0,100,-1,LFO,5,"  LFO time 2");
-
-            label(fx_table,1,10,4," Sync");
-            label(fx_table,1,11,4," Wheel");
-
+            /* Sync/Wheel (rows 5-6) */
+            label(fx_table,1,5,4," Sync");
+            label(fx_table,1,6,4," Wheel");
 
             //-------------
 
@@ -1362,7 +1502,7 @@ GtkWidget* create_window (int has_rc) {
                               NULL);
 
             gtk_widget_set_visible(widget, TRUE);
-            gtk_grid_attach (GTK_GRID (fx_table), widget, 0, 10, 1, 1);
+            gtk_grid_attach (GTK_GRID (fx_table), widget, 0, 5, 1, 1);
             gtk_widget_set_size_request (widget, CSZ, CSZ);
 
             ed.lfo_button[0] = widget;
@@ -1372,17 +1512,20 @@ GtkWidget* create_window (int has_rc) {
             g_object_ref(widget);
             g_object_set_data_full (G_OBJECT (window1), "touchbutton", widget,
                                     (GDestroyNotify) g_object_unref);
-            /*
-            g_signal_connect (ed.wheelbutton[ed.op][0], "toggled",
-            	G_CALLBACK (on_button_clicked),
-            	(NULL+(WHEELBUTTON<<4))+ed.op);
-            */
             g_signal_connect (widget, "toggled",
                               G_CALLBACK (on_lfo_button_clicked),
-                              NULL+1);
+                              GINT_TO_POINTER(1));
             gtk_widget_set_visible(widget, TRUE);
-            gtk_grid_attach (GTK_GRID (fx_table), widget, 0, 11, 1, 1);
+            gtk_grid_attach (GTK_GRID (fx_table), widget, 0, 6, 1, 1);
             gtk_widget_set_size_request (widget, CSZ, CSZ);
+
+            /* time sliders above toolbar (rows 7-8) */
+            ed.lfo[4] = scale(fx_table,
+                              0,7,5,1,
+                              0,100,-1,LFO,4,"  LFO time 1");
+            ed.lfo[5] = scale(fx_table,
+                              1,8,5,1,
+                              0,100,-1,LFO,5,"  LFO time 2");
 
             ed.lfo_button[1] = widget;
             //---------------
@@ -1451,7 +1594,6 @@ GtkWidget* create_window (int has_rc) {
                                    0,100,ed.op,MISC,1,"  phase velocity / keyfollow");
 
         label(ed.table[ed.op],6,14,5,"Velocity");
-        line(ed.table[ed.op],4,12,2,1);
         ed.velocity[ed.op] = scale(ed.table[ed.op],
                                    4,10,2,5,
                                    -100,100,ed.op,MISC,2,"  velocity sensitivity");
@@ -1637,12 +1779,10 @@ GtkWidget* create_window (int has_rc) {
                                        16,4,5,2,
                                        0,100,ed.op,FREQ,0,"  frequency multiplyer");
 
-            line(ed.table[ed.op],21,4,1,2);
             ed.detune[ed.op] = scale(ed.table[ed.op],
                                      21,3,1,4,
                                      -100,100,ed.op,FREQ,2,"  frequency offset");
 
-            line(ed.table[ed.op],15,3,1,2);
             ed.intonation[ed.op][0] = scale(ed.table[ed.op],
                                             15,2,1,4,
                                             -100,100,ed.op,FREQ,3,"  intonation amount");
@@ -1693,10 +1833,10 @@ GtkWidget* create_window (int has_rc) {
         gtk_widget_set_margin_bottom(frame, 1);
         gtk_widget_set_visible(frame, TRUE);
 
-        gtk_widget_set_margin_start(ed.table[ed.op], 1);
-        gtk_widget_set_margin_end(ed.table[ed.op], 1);
-        gtk_widget_set_margin_top(ed.table[ed.op], 1);
-        gtk_widget_set_margin_bottom(ed.table[ed.op], 1);
+        gtk_widget_set_margin_start(ed.table[ed.op], 6);
+        gtk_widget_set_margin_end(ed.table[ed.op], 6);
+        gtk_widget_set_margin_top(ed.table[ed.op], 6);
+        gtk_widget_set_margin_bottom(ed.table[ed.op], 6);
         gtk_frame_set_child (GTK_FRAME (frame), ed.table[ed.op]);
         gtk_widget_set_visible(ed.table[ed.op], TRUE);
 
