@@ -26,6 +26,11 @@
 #include <gtk/gtk.h>
 #include <jack/ringbuffer.h>
 
+/* G_APPLICATION_DEFAULT_FLAGS was added in GLib 2.74 */
+#if !GLIB_CHECK_VERSION(2, 74, 0)
+#define G_APPLICATION_DEFAULT_FLAGS G_APPLICATION_FLAGS_NONE
+#endif
+
 #include "mx44.h"
 #include <math.h>
 // hint_t groups
@@ -1781,38 +1786,40 @@ GtkWidget* create_window (int has_rc) {
 
 
 int
+static void
+on_app_activate (GtkApplication *app, gpointer user_data) {
+    (void)user_data;
+
+    create_window (FALSE);
+    gtk_window_set_application (GTK_WINDOW (ed.window), app);
+
+    set_widgets(mx44tmpPatch, 0, mx44patchNo[0]);
+
+    int i, x;
+    for (i = 0, x = 0; i < 12; ++i) {
+        if (i == 0 || i == 7)
+            continue;
+        if (mx44->shruti[i])
+            gtk_check_button_set_active (GTK_CHECK_BUTTON (ed.shruti[x]), TRUE);
+        ++x;
+    }
+    g_timeout_add (50, check_patch, NULL);
+    gtk_window_present (GTK_WINDOW (ed.window));
+}
+
 main_interface (int argc, char *argv[]) {
-    /* FIXME: Globals for the userinterface
-     */
     mx44patch =   mx44->patch;
     mx44patchNo = mx44->patchNo;
-    /* Finding 4: UI owns uiPatch; JACK thread owns tmpPatch (updated via param_rb) */
+    /* UI owns uiPatch; JACK thread owns tmpPatch (updated via param_rb) */
     memcpy(mx44->uiPatch, mx44->tmpPatch, sizeof(mx44->uiPatch));
     mx44tmpPatch = newpatch.tmp = mx44->uiPatch;
 
     memset(&mx44op_buf, 0, sizeof(mx44op_copypaste_buf));
 
-
-    gtk_init ();
-    create_window (FALSE);
-
-    GMainLoop *loop = g_main_loop_new(NULL, FALSE);
-    g_signal_connect_swapped(ed.window, "destroy", G_CALLBACK(g_main_loop_quit), loop);
-
-    set_widgets(mx44tmpPatch,0,mx44patchNo[0]);
-
-    int i,x;
-    for(i = 0, x=0; i < 12; ++i) {
-        if(i == 0|| i == 7)
-            continue;
-        if(mx44->shruti[i])
-            gtk_check_button_set_active (GTK_CHECK_BUTTON (ed.shruti[x]), TRUE);
-        ++x;
-    }
-    g_timeout_add (50,
-                   check_patch,
-                   NULL);
-    g_main_loop_run(loop);
-    g_main_loop_unref(loop);
-    return 0;
+    GtkApplication *app = gtk_application_new ("net.jwm-art.mx44",
+                          G_APPLICATION_DEFAULT_FLAGS);
+    g_signal_connect (app, "activate", G_CALLBACK (on_app_activate), NULL);
+    int status = g_application_run (G_APPLICATION (app), argc, argv);
+    g_object_unref (app);
+    return status;
 }
